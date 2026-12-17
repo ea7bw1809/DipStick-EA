@@ -1,3 +1,7 @@
+> **🇪🇸 DipStick EA — versión en español para NanoVNA-H 2,8" con modo Duplexor (EA7BW)**
+> Lee primero **[LEEME-EA.md](LEEME-EA.md)**. Kit de instalación para Windows: [release/DipStick-EA-0.16-EA3-Windows.zip](release/DipStick-EA-0.16-EA3-Windows.zip) · Manuales en [docs/ea](docs/ea).
+> Lo que sigue es el README original de DipStick (HamRadioDude), en inglés.
+
 # Dude Tested and Friends firmware for the NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the
