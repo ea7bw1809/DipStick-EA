@@ -24,7 +24,7 @@ Manual del duplexor: [docs/ea/Ajustar duplexor DipStick EA.pdf](docs/ea/Ajustar%
 
 ## Instalar (Windows)
 
-1. Descarga el kit `DipStick-EA-0.16-EA3-Windows.zip` de **Releases** y descomprímelo entero.
+1. Descarga el kit [`release/DipStick-EA-0.16-EA3-Windows.zip`](release/DipStick-EA-0.16-EA3-Windows.zip) (botón "Download raw file") y descomprímelo entero.
 2. NanoVNA apagado: mantén pulsada la rueda y enciéndelo (pantalla oscura = modo DFU).
 3. Conéctalo por USB y ejecuta `install.bat`. Hace una copia de seguridad antes de instalar.
 4. Si dice que Windows no le deja hablar con el aparato: [Zadig](https://zadig.akeo.ie) → Options → List All Devices → **STM32 BOOTLOADER** → **WinUSB** → Install Driver.
