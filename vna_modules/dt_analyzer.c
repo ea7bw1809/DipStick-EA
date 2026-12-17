@@ -41,9 +41,9 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   {863000000, 870000000, "LoRa 868"},
   {902000000, 928000000, "LoRa 915"},
   // Other services (antenna checks)
-  {118000000, 137000000, "Airband"},
-  {151820000, 154600000, "MURS"},
-  {156000000, 162025000, "Marine"},
+  {118000000, 137000000, "Aviacion"},
+  {446000000, 446200000, "PMR446"},
+  {156000000, 162025000, "Marina"},
   {462550000, 467725000, "GMRS/FRS"},
   { 26965000,  27405000, "CB"},
 #if DT_BAND_COUNT > 24
@@ -60,7 +60,8 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
 static const struct { uint8_t band, region; freq_t lo, hi; } dt_edge_ov[] = {
   { 0, DT_ITU_R1,   1810000UL,   2000000UL },  // 160m from 1.81
   { 1, DT_ITU_R1,   3500000UL,   3800000UL },  // 80m to 3.8
-  { 2, DT_ITU_R1,   5258500UL,   5406500UL },  // 60m: the UK's 11 segments, 5.2585-5.4065 (covers WRC-15's 5.3515-5.3665)
+  { 2, DT_ITU_R1,   5351500UL,   5366500UL },  // EA: Espana, 5.3515-5.3665 (WRC-15)
+  //  // 60m: the UK's 11 segments, 5.2585-5.4065 (covers WRC-15's 5.3515-5.3665)
   { 3, DT_ITU_R1,   7000000UL,   7200000UL },  // 40m to 7.2
   {10, DT_ITU_R1,  50000000UL,  52000000UL },  // 6m to 52
   {11, DT_ITU_R1, 144000000UL, 146000000UL },  // 2m to 146
@@ -73,7 +74,7 @@ static const struct { uint8_t band, region; freq_t lo, hi; } dt_edge_ov[] = {
 freq_t dt_target_freq = 0;   // 0 = use sweep center
 int8_t dt_band = -1;         // -1 = no band preset
 int8_t dt_mode = DT_MODE_BAND;
-int8_t dt_itu = DT_ITU_R2;
+int8_t dt_itu = DT_ITU_R1;   // EA: Region 1 por defecto
 
 //------------------------------------------------------------------------------
 // Operating-mode targets by ITU region. Midpoint of the IARU segment for that
@@ -104,7 +105,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
@@ -134,7 +135,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
@@ -164,7 +165,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
     /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
@@ -176,7 +177,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
 };
 
 static const char *const dt_mode_names[DT_MODE_COUNT] = {
-  "BAND", "CW", "DIGITAL", "SSB", "AM", "FM"
+  "BANDA", "CW", "DIGITAL", "BLU", "AM", "FM"
 };
 static const char *const dt_itu_names[4] = { "Region 2", "Region 1", "Region 2", "Region 3" };
 
