@@ -2,7 +2,7 @@
 
 Versión en español de **DipStick Lite** (HamRadioDude) para el **NanoVNA-H de 2,8"** (STM32F072), con un modo **Duplexor** para ajustar duplexores de repetidor.
 
-Mantenida por **EA7BW**. Basada en DipStick Lite 0.16 ([HamRadioDude/NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick)), que a su vez se basa en NanoVNA-D de DiSlord y en el NanoVNA original de edy555. Licencia GPL, igual que el original.
+Mantenida por **EA7BW**. ¿Tienes un **NanoVNA-H4** de 4"? Hay una versión de pruebas en la rama [`dipstick-ea-h4`](../../tree/dipstick-ea-h4). Basada en DipStick Lite 0.16 ([HamRadioDude/NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick)), que a su vez se basa en NanoVNA-D de DiSlord y en el NanoVNA original de edy555. Licencia GPL, igual que el original.
 
 ## Qué cambia respecto al original
 
