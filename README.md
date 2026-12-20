@@ -1,3 +1,6 @@
+> **🇪🇸 DipStick EA para NanoVNA-H4 (versión de pruebas, EA7BW)**: lee **[LEEME-EA-H4.md](LEEME-EA-H4.md)**. Kit: [release/DipStick-EA-H4-DT-1.17-EA1-Windows.zip](release/DipStick-EA-H4-DT-1.17-EA1-Windows.zip). Para el H de 2,8", rama `dipstick-ea`.
+> Lo que sigue es el README original de DipStick (HamRadioDude), en inglés.
+
 # Dude Tested and Friends firmware for the NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the

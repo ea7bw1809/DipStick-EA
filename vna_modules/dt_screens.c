@@ -17,22 +17,22 @@ const dt_theme_t dt_themes[DT_THEME_COUNT] = {
     DT_RGB(207,207,207), DT_RGB(90,90,90),   DT_RGB(38,38,38),    DT_RGB(255,208,0),   DT_RGB(255,208,0),
     DT_RGB(0,0,0),       DT_RGB(46,224,127), DT_RGB(255,158,27),  DT_RGB(255,208,0),   DT_RGB(23,21,10),
     DT_RGB(47,122,85) },
-  { "NIGHT",
+  { "NOCHE",
     DT_RGB(0,0,0),       DT_RGB(22,4,4),     DT_RGB(200,70,58),   DT_RGB(255,90,74),   DT_RGB(122,42,34),
     DT_RGB(166,58,48),   DT_RGB(74,20,16),   DT_RGB(34,8,6),      DT_RGB(200,40,28),   DT_RGB(255,106,85),
     DT_RGB(0,0,0),       DT_RGB(255,138,112),DT_RGB(255,106,85),  DT_RGB(255,90,74),   DT_RGB(20,3,2),
     DT_RGB(90,26,20) },
-  { "DAY",
+  { "DIA",
     DT_RGB(255,255,255), DT_RGB(241,238,228),DT_RGB(26,26,26),    DT_RGB(0,0,0),       DT_RGB(94,94,94),
     DT_RGB(42,42,42),    DT_RGB(138,138,138),DT_RGB(214,210,198), DT_RGB(20,70,184),   DT_RGB(20,70,184),
     DT_RGB(255,255,255), DT_RGB(11,122,59),  DT_RGB(184,80,0),    DT_RGB(20,70,184),   DT_RGB(227,234,248),
     DT_RGB(74,154,108) },
-  { "PHOSPHOR",
+  { "FOSFORO",
     DT_RGB(2,10,4),      DT_RGB(10,31,15),   DT_RGB(108,240,140), DT_RGB(184,255,200), DT_RGB(47,122,69),
     DT_RGB(88,200,116),  DT_RGB(31,90,48),   DT_RGB(14,42,22),    DT_RGB(51,255,102),  DT_RGB(51,255,102),
     DT_RGB(2,16,6),      DT_RGB(184,255,200),DT_RGB(51,255,102),  DT_RGB(51,255,102),  DT_RGB(6,24,11),
     DT_RGB(31,90,48) },
-  { "CB SAFE",
+  { "DALTONICO",
     DT_RGB(0,0,0),       DT_RGB(20,26,36),   DT_RGB(232,232,232), DT_RGB(255,255,255), DT_RGB(140,148,158),
     DT_RGB(207,211,216), DT_RGB(86,96,108),  DT_RGB(35,42,51),    DT_RGB(255,158,27),  DT_RGB(255,179,71),
     DT_RGB(0,0,0),       DT_RGB(77,163,255), DT_RGB(255,158,27),  DT_RGB(255,158,27),  DT_RGB(26,20,10),
@@ -116,7 +116,7 @@ static void status_bar(const dt_model_t *m) {
     dt_vline(r, 0, h, 1, T->border);
   }
   if (m->cal >= 0) {
-    const char *s = m->cal == 2 ? "STARTER" : m->cal ? "CAL OK" : "NO CAL";
+    const char *s = m->cal == 2 ? "INICIAL" : m->cal ? "CAL OK" : "SIN CAL";
     w = dt_text_width(&dt_font_small, s) + 12;
     r -= w;
     dt_text(r + 6, 5, &dt_font_small, m->cal == 1 ? T->text : T->warn, DT_LEFT, s);
@@ -375,24 +375,24 @@ static void build_check(const dt_model_t *m) {
   // Hero row: big SWR
   int y = DT_STATUS_H, h = 100;
   highlight(y, h, T->accent);
-  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "SWR AT TARGET");
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "ROE EN OBJETIVO");
   if (!(m->flags & DTM_VALID)) {
-    dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Sweeping...");
+    dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Midiendo...");
   } else if (m->flags & DTM_OPEN) {
-    dt_text(18, y + 26, &dt_font_title, T->warn, DT_LEFT, "No load");
-    dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Check coax and connector");
+    dt_text(18, y + 26, &dt_font_title, T->warn, DT_LEFT, "Sin carga");
+    dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Revisa el coax y el conector");
   } else {
     float ts = m->t_swr;                             // the big number: SWR where you'll operate
     if (ts < 9.995f) dt_fmt_fixed(b1, ts, 2); else strcpy(b1, "HI");
     dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, dt_strdup(b1));
     const char *tag; dt_color_t tc;
-    if (m->flags & DTM_FLAT)   { tag = "FLAT"; tc = T->warn; }
-    else if (ts <= 1.5f)       { tag = "GOOD"; tc = T->good; }
+    if (m->flags & DTM_FLAT)   { tag = "PLANA"; tc = T->warn; }
+    else if (ts <= 1.5f)       { tag = "BUENA"; tc = T->good; }
     else if (ts <= 2.0f)       { tag = "OK";   tc = T->text; }
-    else                       { tag = "HIGH"; tc = T->warn; }
+    else                       { tag = "ALTA"; tc = T->warn; }
     dt_text(DT_W - 14, y + 26, &dt_font_big, tc, DT_RIGHT, tag);
     dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, m->ref_label ? m->ref_label :
-            ts <= 1.5f ? "under 1.5 : 1" : ts <= 2.0f ? "under 2 : 1" : "over 2 : 1");
+            ts <= 1.5f ? "menos de 1,5 : 1" : ts <= 2.0f ? "menos de 2 : 1" : "mas de 2 : 1");
     if (m->stars && !(m->flags & DTM_FLAT)) rating(DT_W - 14, y + 75, 14, m->stars);
   }
   y += h;
@@ -403,54 +403,54 @@ static void build_check(const dt_model_t *m) {
   dt_color_t bc = T->text;
   if (ok) {
     char *p = m->swr < 9.995f ? dt_fmt_fixed(b1, m->swr, 2) : cat(b1, "HI");
-    if (m->flags & DTM_DIP_BELOW)      { cat(p, " at low edge");  bc = T->warn; }
-    else if (m->flags & DTM_DIP_ABOVE) { cat(p, " at high edge"); bc = T->warn; }
-    else { p = cat(p, " at "); dt_fmt_freq(p, m->f_dip); }
+    if (m->flags & DTM_DIP_BELOW)      { cat(p, " en borde bajo");  bc = T->warn; }
+    else if (m->flags & DTM_DIP_ABOVE) { cat(p, " en borde alto"); bc = T->warn; }
+    else { p = cat(p, " en "); dt_fmt_freq(p, m->f_dip); }
   }
-  row(y, rh, "BEST SWR", ok ? dt_strdup(b1) : "-", bc); y += rh;
+  row(y, rh, "MEJOR ROE", ok ? dt_strdup(b1) : "-", bc); y += rh;
   if (ok) {
     char *p = dt_fmt_fixed(b1, m->t_r, 1);
     p = cat(p, m->t_x < 0 ? " " MINUS " j" : " + j");
     p = dt_fmt_fixed(p, m->t_x < 0 ? -m->t_x : m->t_x, 1);
     cat(p, " " OHM);
   }
-  row(y, rh, "Z AT TARGET", ok ? dt_strdup(b1) : "-", T->text); y += rh;
+  row(y, rh, "Z EN OBJETIVO", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   if (m->flags & DTM_BW_VALID) {
     char *p = b1;
     if (m->flags & (DTM_BW_EDGE_LO | DTM_BW_EDGE_HI)) *p++ = '>';
     dt_fmt_freq(p, m->bw);
-  } else strcpy(b1, "none");
-  row(y, rh, "2:1 WIDTH", ok ? dt_strdup(b1) : "-", T->text); y += rh;
+  } else strcpy(b1, "ninguno");
+  row(y, rh, "ANCHO 2:1", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   if (ok && m->band_hi > m->band_lo) {
     // "HI" from 10:1 up, as on the SWR rows: an open or shorted port gives a huge or infinite SWR
     char *p = m->swr_edge_lo < 9.995f ? dt_fmt_fixed(b1, m->swr_edge_lo, 2) : cat(b1, "HI");
     p = cat(p, "  " MDOT "  ");
     if (m->swr_edge_hi < 9.995f) dt_fmt_fixed(p, m->swr_edge_hi, 2); else cat(p, "HI");
-    row(y, rh, "BAND EDGES", dt_strdup(b1), T->text);
-  } else row(y, rh, "BAND EDGES", "-", T->text);
+    row(y, rh, "BORDES BANDA", dt_strdup(b1), T->text);
+  } else row(y, rh, "BORDES BANDA", "-", T->text);
   y += rh;
   dt_fmt_freq(b2, m->target);
   { // drawn as a field, so it reads as something to tap
     const char *tv = dt_strdup(b2);
     int tw = dt_text_width(&dt_font_body, tv) + 16;
     dt_frame(DT_W - 6 - tw, y + 3, tw, rh - 7, 1, T->accent);
-    row(y, rh, "TARGET (TAP TO TYPE)", tv, T->accent_text); y += rh;
+    row(y, rh, "OBJETIVO (TOCA)", tv, T->accent_text); y += rh;
   }
   // MODE is a sub of TARGET: indented, snaps the target into that band-plan segment
-  row_at(y, DT_CHECK_MODE_H, 32, "MODE (TAP OR PUSH)", m->mode ? m->mode : "-", T->accent_text); y += DT_CHECK_MODE_H;
+  row_at(y, DT_CHECK_MODE_H, 32, "MODO (TOCA O PULSA)", m->mode ? m->mode : "-", T->accent_text); y += DT_CHECK_MODE_H;
   // Action row: trim hint
   int ah = 41;
   if (m->uncal) {
-    dt_text(18, y + 5, &dt_font_bodyb, T->warn, DT_LEFT, "NOT CALIBRATED");
-    dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Readings are rough. Press CAL to calibrate.");
+    dt_text(18, y + 5, &dt_font_bodyb, T->warn, DT_LEFT, "SIN CALIBRAR");
+    dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Medidas aproximadas. Pulsa CAL para calibrar.");
   } else if (ok && !(m->flags & DTM_FLAT)) {
     float ratio = (float)m->f_dip / (float)m->target;
     float pct = (ratio < 1.0f ? 1.0f - ratio : ratio - 1.0f) * 100.0f;
     const char *what; int dir = 0;
-    if (m->flags & DTM_DIP_BELOW)      { what = "SHORTEN"; dir = -1; b1[0] = 0; }
-    else if (m->flags & DTM_DIP_ABOVE) { what = "LENGTHEN"; dir = 1; b1[0] = 0; }
-    else if (pct < 0.3f)               { what = "ON TARGET"; b1[0] = 0; }
-    else { what = ratio < 1.0f ? "SHORTEN " : "LENGTHEN "; dir = ratio < 1.0f ? -1 : 1;
+    if (m->flags & DTM_DIP_BELOW)      { what = "ACORTAR"; dir = -1; b1[0] = 0; }
+    else if (m->flags & DTM_DIP_ABOVE) { what = "ALARGAR"; dir = 1; b1[0] = 0; }
+    else if (pct < 0.3f)               { what = "EN OBJETIVO"; b1[0] = 0; }
+    else { what = ratio < 1.0f ? "ACORTAR " : "ALARGAR "; dir = ratio < 1.0f ? -1 : 1;
            char *p = dt_fmt_fixed(b1, pct, 1); cat(p, "%"); }
     char line[24]; strcpy(line, what); strcat(line, b1);
     int tx = 18;
@@ -459,17 +459,17 @@ static void build_check(const dt_model_t *m) {
     if (!dir)    { check_mark(16, y + ah / 2 - 7, 14, 3, T->good); tx = 40; }
     dt_text(tx, y + (ah - dt_font_big.height) / 2, &dt_font_big, dir ? T->accent_text : T->good, DT_LEFT, dt_strdup(line));
     if (m->flags & (DTM_DIP_BELOW | DTM_DIP_ABOVE)) {
-      dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, "dip is outside");
-      dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, "the sweep");
+      dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, "minimo fuera");
+      dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, "del barrido");
     } else if (dir) {
       uint32_t diff = m->f_dip > m->target ? m->f_dip - m->target : m->target - m->f_dip;
-      char *p = cat(b2, "dip is "); dt_fmt_freq(p, diff);
+      char *p = cat(b2, "minimo a "); dt_fmt_freq(p, diff);
       dt_text(DT_W - 14, y + 7, &dt_font_small, T->muted, DT_RIGHT, dt_strdup(b2));
-      dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, dir < 0 ? "below target" : "above target");
+      dt_text(DT_W - 14, y + 21, &dt_font_small, T->muted, DT_RIGHT, dir < 0 ? "bajo objetivo" : "sobre objetivo");
     }
   } else if (ok) {
-    dt_text(18, y + 5, &dt_font_bodyb, T->para, DT_LEFT, "NO DIP");
-    dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Broadband antenna, dummy load or lossy coax.");
+    dt_text(18, y + 5, &dt_font_bodyb, T->para, DT_LEFT, "SIN MINIMO");
+    dt_text(18, y + 22, &dt_font_small, T->muted, DT_LEFT, "Antena de banda ancha, carga o coax con perdidas.");
   }
   dt_hline(0, y + ah - 1, DT_W, 2, T->border);
   // Graph
@@ -525,18 +525,18 @@ static void build_tune(const dt_model_t *m) {
   bool ok = (m->flags & DTM_VALID) && !(m->flags & DTM_OPEN);
   // Hero: SWR, verdict, best seen
   highlight(y, h, T->accent);
-  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "SWR");
-  if (!(m->flags & DTM_VALID)) dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Measuring...");
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "ROE");
+  if (!(m->flags & DTM_VALID)) dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Midiendo...");
   else if (m->flags & DTM_OPEN) {
-    dt_text(18, y + 26, &dt_font_title, T->warn, DT_LEFT, "No load");
-    dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Check coax and connector");
+    dt_text(18, y + 26, &dt_font_title, T->warn, DT_LEFT, "Sin carga");
+    dt_text(18, y + 64, &dt_font_body, T->para, DT_LEFT, "Revisa el coax y el conector");
   } else {
     if (m->swr < 9.995f) dt_fmt_fixed(b1, m->swr, 2); else strcpy(b1, "HI");
     dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, dt_strdup(b1));
-    const char *tag = m->swr <= 1.5f ? "GOOD" : m->swr <= 2.0f ? "OK" : "HIGH";
+    const char *tag = m->swr <= 1.5f ? "BUENA" : m->swr <= 2.0f ? "OK" : "ALTA";
     dt_text(DT_W - 14, y + 26, &dt_font_big, m->swr <= 1.5f ? T->good : m->swr <= 2.0f ? T->text : T->warn, DT_RIGHT, tag);
     if (m->tune_best > 0.0f && m->tune_best < 9.995f) {
-      char *p = cat(b1, "best "); dt_fmt_fixed(p, m->tune_best, 2);
+      char *p = cat(b1, "mejor "); dt_fmt_fixed(p, m->tune_best, 2);
       dt_text(DT_W - 14, y + 56, &dt_font_small, T->muted, DT_RIGHT, dt_strdup(b1));
     }
     if (m->stars) rating(DT_W - 14, y + 75, 14, m->stars);
@@ -545,25 +545,25 @@ static void build_tune(const dt_model_t *m) {
   // Detail rows
   int rh = 29;
   dt_fmt_freq(b1, m->tune_f);
-  row(y, rh, "FREQUENCY", dt_strdup(b1), T->accent_text); y += rh;
+  row(y, rh, "FRECUENCIA", dt_strdup(b1), T->accent_text); y += rh;
   dt_fmt_freq(b1, m->tune_step);
-  row(y, rh, "STEP", dt_strdup(b1), T->text); y += rh;
+  row(y, rh, "PASO", dt_strdup(b1), T->text); y += rh;
   if (ok) {
     char *p = dt_fmt_fixed(b1, m->r, 1);
     p = cat(p, m->x < 0 ? " " MINUS " j" : " + j");
     p = dt_fmt_fixed(p, m->x < 0 ? -m->x : m->x, 1);
     cat(p, " " OHM);
   }
-  row(y, rh, "IMPEDANCE", ok ? dt_strdup(b1) : "-", T->text); y += rh;
-  const char *lc_label = "SERIES L / C";
+  row(y, rh, "IMPEDANCIA", ok ? dt_strdup(b1) : "-", T->text); y += rh;
+  const char *lc_label = "SERIE L / C";
   if (ok) {
     float w = 6.2831853f * (float)m->tune_f, ax = m->x < 0 ? -m->x : m->x;
-    if (ax < 0.5f) strcpy(b1, "resonant");
+    if (ax < 0.5f) strcpy(b1, "resonante");
     else if (m->x > 0) {                               // inductive
-      float l = m->x / w * 1e9f; lc_label = "SERIES L";
+      float l = m->x / w * 1e9f; lc_label = "SERIE L";
       char *p = dt_fmt_fixed(b1, l >= 1000.0f ? l / 1000.0f : l, l >= 1000.0f ? 2 : 0); cat(p, l >= 1000.0f ? " uH" : " nH");
     } else {                                           // capacitive
-      float c = 1e12f / (w * ax); lc_label = "SERIES C";
+      float c = 1e12f / (w * ax); lc_label = "SERIE C";
       char *p = dt_fmt_fixed(b1, c >= 1000.0f ? c / 1000.0f : c, c >= 1000.0f ? 2 : 0); cat(p, c >= 1000.0f ? " nF" : " pF");
     }
   }
@@ -572,7 +572,7 @@ static void build_tune(const dt_model_t *m) {
     float g = (m->swr - 1.0f) / (m->swr + 1.0f);
     if (g > 0.0001f) { char *p = dt_fmt_fixed(b1, -20.0f * log10f(g), 1); cat(p, " dB"); } else strcpy(b1, "> 80 dB");
   }
-  row(y, rh, "RETURN LOSS", ok ? dt_strdup(b1) : "-", T->text); y += rh;
+  row(y, rh, "PERD. RETORNO", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   if (ok) {                                           // |Z|, phase and Q of the impedance
     float z = sqrtf(m->r * m->r + m->x * m->x), ph = atan2f(m->x, m->r) * 57.29578f;
     char *p = dt_fmt_fixed(b1, z, z < 100 ? 1 : 0); p = cat(p, " " OHM "  ");
@@ -581,11 +581,11 @@ static void build_tune(const dt_model_t *m) {
     float q = m->r > 0.01f ? (m->x < 0 ? -m->x : m->x) / m->r : 999;
     dt_fmt_fixed(p, q > 999 ? 999 : q, q < 10 ? 2 : 1);
   }
-  row(y, rh, "|Z|  PHASE  Q", ok ? dt_strdup(b1) : "-", T->text); y += rh;
+  row(y, rh, "|Z|  FASE  Q", ok ? dt_strdup(b1) : "-", T->text); y += rh;
   // SWR meter
   y += 8;
   int x0 = 18, w = DT_W - 36, bh = 22;
-  dt_text(x0, y, &dt_font_small, T->muted, DT_LEFT, "SWR METER");
+  dt_text(x0, y, &dt_font_small, T->muted, DT_LEFT, "MEDIDOR ROE");
   y += 20;
   dt_rect(x0, y, w, bh, T->panel);
   if (ok) {
@@ -602,42 +602,42 @@ static void build_tune(const dt_model_t *m) {
   }
   y += bh + 30;
   if (m->uncal) {
-    dt_text(18, y, &dt_font_bodyb, T->warn, DT_LEFT, "NOT CALIBRATED HERE");
-    dt_text(18, y + 18, &dt_font_small, T->muted, DT_LEFT, "No calibration covers this frequency.");
+    dt_text(18, y, &dt_font_bodyb, T->warn, DT_LEFT, "SIN CALIBRAR AQUI");
+    dt_text(18, y + 18, &dt_font_small, T->muted, DT_LEFT, "Ninguna calibracion cubre esta frecuencia.");
   } else
-    wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREQ or tap the frequency to type one. Jog or " MINUS " / + moves it, STEP sets the step. White line: best SWR seen.", 15);
+    wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREC o toca la frecuencia para escribirla. Rueda o " MINUS " / + la mueven, PASO fija el paso. Linea blanca: mejor ROE vista.", 15);
 }
 
-static const char *const cal_part[3] = {"OPEN", "SHORT", "LOAD"};
+static const char *const cal_part[4] = {"ABIERTO", "CORTO", "CARGA", "PASANTE"};
 
 #if defined(DT_HOST_PORT_ARROW)
 #include "dt_port_arrow.h"   // the host's own picture of its ports: port_arrow() and DT_PORT1_HINT
 #elif defined(DT_FV2)
 static void port_arrow(void) {
   // NanoVNA-F V2: say which port, without pointing (the unit can be held more than one way)
-  dt_text(DT_W / 2, 26, &dt_font_big, T->accent_text, DT_CENTER, "PORT 1");
-  dt_text(DT_W / 2, 54, &dt_font_small, T->muted, DT_CENTER, "S11 " MDOT " PORT 2 is not used");
+  dt_text(DT_W / 2, 26, &dt_font_big, T->accent_text, DT_CENTER, "PUERTO 1");
+  dt_text(DT_W / 2, 54, &dt_font_small, T->muted, DT_CENTER, "S11 " MDOT " PUERTO 2 no se usa");
 }
-#define DT_PORT1_HINT "Screw the OPEN onto PORT 1. Finger-tight is enough."
+#define DT_PORT1_HINT "Enrosca el ABIERTO en el PUERTO 1. Apretado a mano basta."
 #else
-#define DT_PORT1_HINT "Screw the OPEN onto PORT 1, the connector the arrow points at. Finger-tight is enough."
+#define DT_PORT1_HINT "Enrosca el ABIERTO en el PUERTO 1, el conector que senala la flecha. Apretado a mano basta."
 static void port_arrow(void) {
   // H4 held with the ports on top: PORT 1 (S11) top right, PORT 2 top left
   static const int16_t arrow[] = {281, 2, 305, 32, 291, 32, 291, 84, 271, 84, 271, 32, 257, 32};
   dt_poly(arrow, 7, T->accent);
-  dt_text(250, 34, &dt_font_big, T->accent_text, DT_RIGHT, "PORT 1");
-  dt_text(250, 60, &dt_font_small, T->muted, DT_RIGHT, "S11 " MDOT " top right");
+  dt_text(250, 34, &dt_font_big, T->accent_text, DT_RIGHT, "PUERTO 1");
+  dt_text(250, 60, &dt_font_small, T->muted, DT_RIGHT, "S11 " MDOT " arriba dcha.");
   dt_rect(53, 0, 16, 9, T->border);
   dt_rect(57, 9, 8, 5, T->border);
-  dt_text(61, 20, &dt_font_small, T->muted, DT_CENTER, "PORT 2");
-  dt_text(61, 34, &dt_font_small, T->muted, DT_CENTER, "not used");
+  dt_text(61, 20, &dt_font_small, T->muted, DT_CENTER, "PUERTO 2");
+  dt_text(61, 34, &dt_font_small, T->muted, DT_CENTER, "no se usa");
 }
 #endif
 
 static void cal_header(const dt_model_t *m, int y, const char *right) {
   char b[48], *p;
   dt_hline(0, y, DT_W, 1, T->border);
-  p = cat(b, "CALIBRATE " MDOT " ");
+  p = cat(b, "CALIBRAR " MDOT " ");
   p = cat(p, m->cal_name ? m->cal_name : "");
   dt_text(14, y + 6, &dt_font_small, T->accent_text, DT_LEFT, dt_strdup(b));
   dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, right);
@@ -645,21 +645,31 @@ static void cal_header(const dt_model_t *m, int y, const char *right) {
 }
 
 static void build_cal_step(const dt_model_t *m) {
-  char b[80], step[16];   // longest line: "Step 2 needs the SHORT. Check the part on PORT 1 and measure again." (68 with the NUL)
+  char b[80], step[16];   // longest line: "El paso 2 necesita el CORTO. Revisa la pieza del PUERTO 1 y mide otra vez." (68 with the NUL)
   port_arrow();
-  char *p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " OF 3");
+#if !defined(DT_HOST_PORT_ARROW) && !defined(DT_FV2)
+  if (m->cal_step == 3) {                          // EA: the THRU uses PORT 2
+    dt_rect(28, 30, 66, 18, T->bg);
+    dt_text(61, 34, &dt_font_small, T->accent_text, DT_CENTER, "con cable");
+  }
+#endif
+  int ns = m->cal_steps == 4 ? 4 : 3;
+  char *p = cat(step, "PASO "); p = dt_fmt_uint(p, m->cal_step + 1); p = cat(p, " DE "); dt_fmt_uint(p, ns);
   cal_header(m, 92, dt_strdup(step));
-  p = cat(b, "Attach the "); cat(p, cal_part[m->cal_step]);
+  p = cat(b, m->cal_step == 2 ? "Pon la " : "Pon el "); cat(p, cal_part[m->cal_step]);   // EA: la CARGA
   dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b));
-  if (m->cal_step == 0)
+  if (m->cal_step == 3)                           // EA: THRU for the duplexer
+    wrap(18, 168, DT_W - 36, &dt_font_body, T->para,
+         "Une el PUERTO 1 y el PUERTO 2 con el cable que usaras y pulsa MEDIR.", 18);
+  else if (m->cal_step == 0)
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para,
          DT_PORT1_HINT, 18);
   else {
-    p = cat(b, "Swap in the "); p = cat(p, cal_part[m->cal_step]); cat(p, " on PORT 1, then press MEASURE.");
+    p = cat(b, m->cal_step == 2 ? "Ahora pon la " : "Ahora pon el "); p = cat(p, cal_part[m->cal_step]); cat(p, " en el PUERTO 1 y pulsa MEDIR.");
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para, dt_strdup(b), 18);
   }
-  int y = 224, rh = 38;
-  for (int i = 0; i < 3; i++, y += rh) {
+  int y = ns == 4 ? 214 : 224, rh = ns == 4 ? 30 : 38;
+  for (int i = 0; i < ns; i++, y += rh) {
     char n[2] = {(char)('1' + i), 0};
     bool cur = (i == m->cal_step), done = (m->cal_done_mask >> i) & 1;
     if (cur) highlight(y, rh, m->cal_warn ? T->warn : T->accent);
@@ -667,14 +677,14 @@ static void build_cal_step(const dt_model_t *m) {
     dt_text(18, y + (rh - dt_font_body.height) / 2, &dt_font_body, T->muted, DT_LEFT, dt_strdup(n));
     dt_text(40, y + (rh - dt_font_big.height) / 2, &dt_font_big, cur ? T->accent_text : done ? T->muted : T->text, DT_LEFT, cal_part[i]);
     if (cur && m->cal_busy)
-      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "measuring...");
+      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "midiendo...");
     else if (cur && m->cal_warn)
-      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->warn, DT_RIGHT, "check part");
+      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->warn, DT_RIGHT, "revisa pieza");
     else if (cur) {
-      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "now");
+      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->accent_text, DT_RIGHT, "ahora");
       tri_right(DT_W - 48, y + rh / 2, 5, T->accent_text);
     } else if (done) {
-      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->good, DT_RIGHT, "done");
+      dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->good, DT_RIGHT, "hecho");
       check_mark(DT_W - 60, y + rh / 2 - 5, 10, 2, T->good);
     } else if (i == 2)
       dt_text(DT_W - 14, y + (rh - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_RIGHT, "50 " OHM);
@@ -689,20 +699,23 @@ static void build_cal_step(const dt_model_t *m) {
     dt_rect(35, y + 31, 2, 2, T->bg);
     const char *msg = NULL;
     int warn = m->cal_warn;
-    if (warn == 4) {
+    if (warn == 6) {                                 // EA: nothing reached CH1 at the THRU step
+      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, "No llega senal a CH1");
+      msg = "Revisa el cable entre el PUERTO 1 y el PUERTO 2 y pulsa MEDIR OTRA.";
+    } else if (warn == 4) {
       bool alike = m->cal_step == 2;                 // found at the LOAD step: which of the two was wrong is not known
-      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, alike ? "OPEN and LOAD match" : "OPEN read like a LOAD");
-      msg = alike ? "One of them was the wrong part. Put the OPEN on PORT 1 and press REDO OPEN."
-                  : "Put the OPEN back on PORT 1 and press REDO OPEN.";
+      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, alike ? "ABIERTO y CARGA iguales" : "ABIERTO leyo CARGA");
+      msg = alike ? "Una de las dos piezas no era. Pon el ABIERTO en el PUERTO 1 y pulsa REPETIR."
+                  : "Vuelve a poner el ABIERTO en el PUERTO 1 y pulsa REPETIR.";
     } else if (warn == 5) {                          // the OPEN and SHORT steps measured the same part
-      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, "OPEN and SHORT match");
-      msg = "One of them was the wrong part. Put the OPEN on PORT 1 and press REDO OPEN.";   // two lines: three ran over the frame
+      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, "ABIERTO y CORTO iguales");
+      msg = "Una de las dos piezas no era. Pon el ABIERTO en el PUERTO 1 y pulsa REPETIR.";   // two lines: three ran over the frame
     } else {
-      p = cat(b, "That reads like ");
-      p = cat(p, warn == 1 ? "an OPEN" : warn == 2 ? "a SHORT" : "a LOAD");
+      p = cat(b, "Eso parece ");
+      p = cat(p, warn == 1 ? "un ABIERTO" : warn == 2 ? "un CORTO" : "una CARGA");
       dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, dt_strdup(b));
-      p = cat(b, "Step "); p = dt_fmt_uint(p, m->cal_step + 1); p = cat(p, " needs the ");
-      p = cat(p, cal_part[m->cal_step]); cat(p, ". Check the part on PORT 1 and measure again.");
+      p = cat(b, "El paso "); p = dt_fmt_uint(p, m->cal_step + 1); p = cat(p, " necesita: ");
+      p = cat(p, cal_part[m->cal_step]); cat(p, ". Revisa la pieza del PUERTO 1 y mide otra vez.");
     }
     wrap(60, y + 40, DT_W - 88, &dt_font_body, T->para, msg ? msg : dt_strdup(b), 17);
   } else {
@@ -710,7 +723,7 @@ static void build_cal_step(const dt_model_t *m) {
     dt_rect(27, y + 6, 2, 2, T->muted);
     dt_rect(27, y + 10, 2, 8, T->muted);
     wrap(50, y, DT_W - 68, &dt_font_body, T->muted,
-         "The parts are usually stamped O, S and L. A wrong part is caught at the next step.", 18);
+         "Las piezas suelen llevar O, S y L. Si pones la que no es, se avisa en el paso siguiente.", 18);
   }
   soft_keys(m);
 }
@@ -722,29 +735,29 @@ static void build_cal_done(const dt_model_t *m) {
     dt_frame(18, 40, 48, 48, 3, T->warn);
     dt_rect(39, 50, 6, 18, T->warn);           // drawn "!" (the title font has no '!')
     dt_rect(39, 73, 6, 6, T->warn);
-    dt_text(80, 40, &dt_font_title, T->warn, DT_LEFT, "Not saved");
-    dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "Measured, but flash didn't keep it");
+    dt_text(80, 40, &dt_font_title, T->warn, DT_LEFT, "No guardada");
+    dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "Medida, pero la flash no la guardo");
     wrap(18, 112, DT_W - 36, &dt_font_body, T->para,
-         "The calibration works until you switch off, but it did not save. On H4s whose chip reports 128 KB of flash, "
-         "the upper flash is not guaranteed. Try once more; if it fails again, please open an issue on GitHub.", 18);
+         "La calibracion vale hasta que apagues, pero no se guardo. En H4 cuyo chip indica 128 KB de flash, "
+         "la flash alta no esta garantizada. Prueba otra vez; si vuelve a fallar, avisa en GitHub.", 18);
     soft_keys(m);
     return;
   }
   dt_frame(18, 40, 48, 48, 3, T->good);
   check_mark(28, 52, 28, 5, T->good);
-  dt_text(80, 40, &dt_font_title, T->strong, DT_LEFT, "Calibrated");
-  dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "PORT 1 " MDOT " open, short, load");
+  dt_text(80, 40, &dt_font_title, T->strong, DT_LEFT, "Calibrado");
+  dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, m->cal_steps == 4 ? "abierto, corto, carga y pasante" : "PUERTO 1 " MDOT " abierto, corto, carga");
   int y = 112, rh = 32;
   dt_hline(0, y - 1, DT_W, 1, T->border);
   p = dt_fmt_freq(b, m->cal_lo); p = cat(p, " " NDASH " "); dt_fmt_freq(p, m->cal_hi);
-  row(y, rh, "RANGE", dt_strdup(b), T->text); y += rh;
+  row(y, rh, "RANGO", dt_strdup(b), T->text); y += rh;
   dt_fmt_uint(b, m->cal_points);
-  row(y, rh, "POINTS", dt_strdup(b), T->text); y += rh;
+  row(y, rh, "PUNTOS", dt_strdup(b), T->text); y += rh;
   highlight(y, rh, T->accent);
-  dt_text(18, y + (rh - dt_font_body.height) / 2, &dt_font_body, T->muted, DT_LEFT, "SAVED AS");
+  dt_text(18, y + (rh - dt_font_body.height) / 2, &dt_font_body, T->muted, DT_LEFT, "GUARDADA EN");
   dt_text(DT_W - 14, y + (rh - dt_font_body.height) / 2, &dt_font_body, T->accent_text, DT_RIGHT, m->cal_name);
   y += rh;
-  row(y, rh, "READY BANDS", m->cal_bands, T->text); y += rh;
+  row(y, rh, "BANDAS LISTAS", m->cal_bands, T->text); y += rh;
   y += 14;
   // Five to a row; a long name ("GMRS/FRS") gets a wider box, and the row wraps when it is full
   int cw = 56, ch = 26, gap = 4, cx = 18, cy = y;
@@ -757,8 +770,9 @@ static void build_cal_done(const dt_model_t *m) {
     cx += w + gap;
   }
   y = cy + (m->cal_band_n ? ch + gap : 0) + 12;
-  wrap(18, y, DT_W - 36, &dt_font_body, T->para,
-       "Every band preset in this range now uses this calibration. Redo it only if you change cables or adapters.", 18);
+  wrap(18, y, DT_W - 36, &dt_font_body, T->para, m->cal_steps == 4 ?
+       "El modo Duplexor usa esta calibracion para este repetidor y desplazamiento. Repitela si cambias de cables o de repetidor." :
+       "Todas las bandas de este rango usan ya esta calibracion. Repitela solo si cambias de cables o adaptadores.", 18);
   soft_keys(m);
 }
 
@@ -776,8 +790,8 @@ static void build_about(const dt_model_t *m) {
   dt_rect(18, 44, 60, 60, T->accent);
   dt_text(48, 60, &dt_font_big, T->on_accent, DT_CENTER, "DT");
   dt_text(92, 42, &dt_font_title, T->strong, DT_LEFT, "DipStick");
-  dt_text(92, 73, &dt_font_smallb, T->accent_text, DT_LEFT, "Community built");    // for everyone who tests, reports and sends code
-  dt_text(92, 87, &dt_font_body, T->text, DT_LEFT, "by Dude Tested and Friends");
+  dt_text(92, 73, &dt_font_smallb, T->accent_text, DT_LEFT, "Hecho por la comunidad");    // for everyone who tests, reports and sends code
+  dt_text(92, 87, &dt_font_body, T->text, DT_LEFT, "Dude Tested y amigos \x80 EA: EA7BW");
   dt_text(92, 104, &dt_font_small, T->muted, DT_LEFT, m->version ? m->version : "");
   int y = 120;
   dt_hline(0, y, DT_W, 1, T->border);
@@ -792,14 +806,14 @@ static void build_about(const dt_model_t *m) {
 #elif defined(DT_V2)
             "Free and open source (GPL). This port runs on the NanoVNA V2 firmware (nanovna-v2); DipStick was built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
 #else
-            "Free and open source (GPL). Built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
+            "Libre y de codigo abierto (GPL). Basado en NanoVNA-D de DiSlord y en el NanoVNA original de edy555. Version EA en espanol: github.com/ea7bw1809/DipStick-EA", 18) + 8;
 #endif
   y += wrap(18, y, DT_W - 36, &dt_font_small, T->muted,
-            "Text: Atkinson Hyperlegible, Braille Institute (SIL OFL). Presets: ideas from NanoAnalyzer by pcpackrat.", 15) + 10;
-  dt_text(DT_W / 2, y, &dt_font_body, T->strong, DT_CENTER, "Enjoying DipStick? Scan to say thanks:");
+            "Letra: Atkinson Hyperlegible, Braille Institute (SIL OFL). Bandas: ideas de NanoAnalyzer de pcpackrat.", 15) + 10;
+  dt_text(DT_W / 2, y, &dt_font_body, T->strong, DT_CENTER, "Te gusta DipStick? Escanea para dar las gracias:");
   y += 22;
   const int scale = 4, side = (dt_qr_coffee.n + 4) * scale, gap = (DT_W - 2 * side) / 3;
-  qr_block(gap, y, &dt_qr_coffee, scale, "Buy me a coffee");
+  qr_block(gap, y, &dt_qr_coffee, scale, "Invitame a un cafe");
   qr_block(DT_W - gap - side, y, &dt_qr_youtube, scale, "YouTube: Dude Tested");
   if (m->stamp) {                              // easter egg: 5 taps on this screen
     int sw = DT_W - 16, sh = 64, sx = 8, sy = 124;   // over the credits text
@@ -859,8 +873,8 @@ static void build_smith(const dt_model_t *m) {
   // 2:1 SWR circle
   smith_circle(0, 0, 1.0f / 3, 48, T->two_line);
   dt_text(smith_px(0.33f) + 3, SM_CY - 15, &dt_font_small, T->two_line, DT_LEFT, "2:1");
-  dt_text(SM_CX - SM_R + 2, SM_CY + 3, &dt_font_small, T->muted, DT_LEFT, "short");
-  dt_text(SM_CX + SM_R - 2, SM_CY + 3, &dt_font_small, T->muted, DT_RIGHT, "open");
+  dt_text(SM_CX - SM_R + 2, SM_CY + 3, &dt_font_small, T->muted, DT_LEFT, "corto");
+  dt_text(SM_CX + SM_R - 2, SM_CY + 3, &dt_font_small, T->muted, DT_RIGHT, "abierto");
   // Trace and marker
   if (m->chart_n >= 2) {
     for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = smith_px(m->ca[i]); dt_pts[2 * i + 1] = smith_py(m->cb[i]); }
@@ -990,14 +1004,14 @@ static void build_chart(const dt_model_t *m) {
   int y = DT_STATUS_H, h = 90;
   highlight(y, h, T->accent);
   bool ok = m->chart_n >= 2;
-  dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "MARKER");
+  dt_text(18, y + 6, &dt_font_small, T->muted, DT_LEFT, "MARCADOR");
   if (ok) {
     char *p = dt_fmt_fixed(b1, m->mk_f / 1e6f, m->mk_f < 100000000U ? 4 : 3);
     cat(p, " MHz");
     dt_text(18, y + 22, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b1));
     if (m->swr < 9.995f) dt_fmt_fixed(b2, m->swr, 2); else strcpy(b2, "HI");
     dt_text(DT_W - 14, y + 22, &dt_font_title, m->swr <= 1.5f ? T->good : m->swr <= 2 ? T->text : T->warn, DT_RIGHT, dt_strdup(b2));
-    dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, "SWR");
+    dt_text(DT_W - 14, y + 6, &dt_font_small, T->muted, DT_RIGHT, "ROE");
     p = cat(b1, "Z ");
     p = dt_fmt_fixed(p, m->r, 1);
     p = cat(p, m->x < 0 ? " " MINUS " j" : " + j");
@@ -1010,7 +1024,7 @@ static void build_chart(const dt_model_t *m) {
       dt_text(DT_W - 14, y + 62, &dt_font_body, T->muted, DT_RIGHT, dt_strdup(b2));
     }
   } else
-    dt_text(18, y + 30, &dt_font_body, T->para, DT_LEFT, "Sweeping...");
+    dt_text(18, y + 30, &dt_font_body, T->para, DT_LEFT, "Midiendo...");
   switch (m->chart) {
     case DT_CHART_SMITH: build_smith(m); break;
     case DT_CHART_RX:    build_rx_chart(m); break;
@@ -1054,7 +1068,7 @@ static void build_coax_sheet(const dt_model_t *m) {
   dt_rect(x, top, w, box_h, T->panel);
   dt_rect(x, top, w, 3, T->accent);              // lip: the box is pushed up off the keys
   dt_frame(x, top, w, box_h, 1, T->border);
-  dt_text(x + 14, top + (head - dt_font_bodyb.height) / 2, &dt_font_bodyb, T->accent_text, DT_LEFT, "COAX TYPE");
+  dt_text(x + 14, top + (head - dt_font_bodyb.height) / 2, &dt_font_bodyb, T->accent_text, DT_LEFT, "TIPO COAX");
   dt_text(x + w - 14, top + (head - dt_font_small.height) / 2, &dt_font_small, T->muted, DT_RIGHT, "VF");
   dt_hline(x + 1, top + head - 1, w - 2, 1, T->rule);
   const dt_font_t *nf = rh >= dt_font_big.height + 2 ? &dt_font_big : &dt_font_bodyb;
@@ -1111,7 +1125,7 @@ static void build_vf(const dt_model_t *m) {
     x += dw;
   }
   dt_text(18, y + h - 22, &dt_font_small, m->vf_err ? T->warn : T->muted, DT_LEFT,
-          m->vf_err == 2 ? "0.30 or more: check the coax's spec" : m->vf_err ? "Enter both digits" : "The 0. stays. Type two digits, then OK.");
+          m->vf_err == 2 ? "0,30 o mas: mira la hoja del coax" : m->vf_err ? "Escribe las dos cifras" : "El 0. se queda. Escribe dos cifras y OK.");
   static const char *lbl[12] = {"1","2","3","4","5","6","7","8","9","<","0","OK"};
   for (int i = 0; i < 12; i++) {
     int c = i % 3, r = i / 3;
@@ -1139,8 +1153,8 @@ static void build_cable(const dt_model_t *m) {
   bool ok = (m->cab_flags & 0x01) && !(m->cab_flags & 0x04) && !m->cab_busy;   // valid, not loaded
   bool alias = m->cab_flags & 0x08, shorted = m->cab_flags & 0x02;
   highlight(y, h, T->accent);
-  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, shorted ? "DISTANCE TO SHORT" : "LENGTH");
-  if (m->cab_busy) dt_text(18, y + 34, &dt_font_big, T->accent_text, DT_LEFT, "Measuring...");
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, shorted ? "DISTANCIA AL CORTO" : "LONGITUD");
+  if (m->cab_busy) dt_text(18, y + 34, &dt_font_big, T->accent_text, DT_LEFT, "Midiendo...");
   else if (ok && !alias) {
     float v = m->cab_feet ? m->cab_len * 3.28084f : m->cab_len;
     dt_fmt_fixed(b1, v, v < 10 ? 2 : 1);
@@ -1149,41 +1163,41 @@ static void build_cable(const dt_model_t *m) {
     dt_text(14 + w + 6, y + 62, &dt_font_big, T->text, DT_LEFT, m->cab_feet ? "ft" : "m");
     fmt_len(b2, m->cab_len, !m->cab_feet);
     dt_text(DT_W - 14, y + 66, &dt_font_body, T->muted, DT_RIGHT, dt_strdup(b2));
-    dt_text(DT_W - 14, y + 26, &dt_font_big, shorted ? T->warn : T->good, DT_RIGHT, shorted ? "SHORT" : "OPEN END");
+    dt_text(DT_W - 14, y + 26, &dt_font_big, shorted ? T->warn : T->good, DT_RIGHT, shorted ? "CORTO" : "ABIERTO");
   } else
-    dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, m->cab_flags ? (alias ? "Too long" : "Far end loaded") : "-");
+    dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, m->cab_flags ? (alias ? "Muy largo" : "Extremo con carga") : "-");
   y += h;
   if (m->coax_open) { build_coax_sheet(m); soft_keys(m); return; }
   int rh = DT_CHECK_ROW_H;
   char *p = cat(b1, m->cab_coax); p = cat(p, "  VF "); dt_fmt_fixed(p, m->cab_vf, 2);
   row(y, rh, "COAX", dt_strdup(b1), T->accent_text); y += rh;
-  row(y, rh, "FAR END", !ok ? "-" : shorted ? "short: a fault?" : "open", shorted ? T->warn : T->text); y += rh;
+  row(y, rh, "EXTREMO", !ok ? "-" : shorted ? "corto: averia?" : "abierto", shorted ? T->warn : T->text); y += rh;
   // Loss on the band in use, then the other side (146 MHz for an HF band, 28 MHz
   // for a VHF/UHF one); TABLE lists every band
   bool loss_ok = m->cab_flags && !(m->cab_flags & 0x04);
   bool want_hf = true, want_vhf = true;
   if (m->cab_band) {
-    p = cat(b2, "LOSS ON "); cat(p, m->cab_band);
+    p = cat(b2, "PERDIDA EN "); cat(p, m->cab_band);
     p = dt_fmt_fixed(b1, m->cab_loss_band, 2); cat(p, " dB");
     row(y, rh, dt_strdup(b2), loss_ok ? dt_strdup(b1) : "-", T->accent_text); y += rh;
     if (m->cab_band_hf) want_hf = false; else want_vhf = false;
   }
   if (want_hf) {
     if (m->cab_loss_hf >= 0) { p = dt_fmt_fixed(b1, m->cab_loss_hf, 2); cat(p, " dB"); }
-    row(y, rh, "LOSS AT 28 MHz", m->cab_loss_hf >= 0 && loss_ok ? dt_strdup(b1) : "-", T->text); y += rh;
+    row(y, rh, "PERDIDA A 28 MHz", m->cab_loss_hf >= 0 && loss_ok ? dt_strdup(b1) : "-", T->text); y += rh;
   }
   if (want_vhf) {
     if (m->cab_loss_vhf >= 0) { p = dt_fmt_fixed(b1, m->cab_loss_vhf, 2); cat(p, " dB"); }
-    row(y, rh, "LOSS AT 146 MHz", m->cab_loss_vhf >= 0 && loss_ok ? dt_strdup(b1) : "-", T->text); y += rh;
+    row(y, rh, "PERDIDA A 146 MHz", m->cab_loss_vhf >= 0 && loss_ok ? dt_strdup(b1) : "-", T->text); y += rh;
   }
   y += 12;
   const char *msg =
-      m->cab_nocal ? "Needs a calibration first: Calibrate > HF all bands (and VHF/UHF for short cables and 146 MHz loss)." :
-      (m->cab_flags & 0x04) ? "Most of the signal is soaked up at the far end: an antenna or load is still connected. Disconnect it and measure again." :
-      alias ? "Longer than this sweep can follow. Try again: very long runs may need to be checked in sections." :
-      !m->cab_flags ? "Connect the cable to PORT 1 and leave the far end open (nothing on it). Press COAX, tap a cable or press CUSTOM, then press MEASURE." :
-      shorted ? "The far end reads as a short. If it should be open, there is a short (or crushed spot) at this distance." :
-      "Length uses the coax type's velocity factor. Loss is one way, through the whole cable. TABLE: loss on every band.";
+      m->cab_nocal ? "Necesita calibrar antes: Calibrar > HF todas las bandas (y VHF/UHF para cables cortos y la perdida a 146 MHz)." :
+      (m->cab_flags & 0x04) ? "Casi toda la senal se pierde en el otro extremo: aun hay una antena o carga. Quitala y mide otra vez." :
+      alias ? "Mas largo de lo que este barrido puede seguir. Prueba otra vez: los cables muy largos pueden necesitar medirse por tramos." :
+      !m->cab_flags ? "Conecta el cable al PUERTO 1 con el otro extremo abierto (sin nada). Pulsa COAX, toca un cable o pulsa PROPIO, y luego MEDIR." :
+      shorted ? "El extremo se lee como corto. Si deberia estar abierto, hay un corto (o un aplastamiento) a esta distancia." :
+      "La longitud usa el factor de velocidad del coax. La perdida es en un sentido, por todo el cable. TABLA: perdida en cada banda.";
   wrap(18, y, DT_W - 36, &dt_font_body, T->para, msg, 18);
   soft_keys(m);
 }
@@ -1237,7 +1251,7 @@ static void build_keypad(const dt_model_t *m) {
   const char *t = m->kp_text && *m->kp_text ? m->kp_text : NULL;
   dt_text(DT_W - 18, y + 10, &dt_font_title, t ? T->strong : T->muted, DT_RIGHT, t ? t : "0");
   if (m->kp_err) dt_text(18, y + h - 24, &dt_font_body, T->warn, DT_LEFT, m->kp_err);
-  else dt_text(18, y + h - 24, &dt_font_small, T->muted, DT_LEFT, "Type it, then press kHz or MHz");
+  else dt_text(18, y + h - 24, &dt_font_small, T->muted, DT_LEFT, "Escribela y pulsa kHz o MHz");
   // Keys
   for (int i = 0; i < 12; i++) {
     int c = i % 3, r = i / 3;
@@ -1261,67 +1275,146 @@ static void build_coaxt(const dt_model_t *m) {
   int y = DT_STATUS_H, h = 100;
   if (m->cx_step == 0) {
     highlight(y, h, T->accent);
-    dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "REAL LENGTH (OPTIONAL)");
+    dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "LONGITUD REAL (OPCIONAL)");
     if (m->cx_len) {
       int w = dt_text_width(&dt_font_huge, m->cx_len);
       dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, m->cx_len);
       dt_text(14 + w + 6, y + 62, &dt_font_big, T->text, DT_LEFT, m->cx_unit);
-    } else dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Not given");
+    } else dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Sin indicar");
     y += h;
-    row(y, DT_CHECK_ROW_H, "STEP", m->cx_stepv, T->accent_text); y += DT_CHECK_ROW_H + 14;
+    row(y, DT_CHECK_ROW_H, "PASO", m->cx_stepv, T->accent_text); y += DT_CHECK_ROW_H + 14;
     wrap(18, y, DT_W - 36, &dt_font_body, T->para,
-         "Coax Test measures a cable with its far end open, then shorted, and works out its impedance (Z0): no length or velocity factor needed.", 18);
+         "Prueba coax mide un cable con el extremo abierto y luego en corto, y calcula su impedancia (Z0): no hace falta longitud ni factor de velocidad.", 18);
     y += 4 * 18 + 8;
     wrap(18, y, DT_W - 36, &dt_font_body, T->para,
-         "Know the cable's real length? Enter it with the jog or - and +, and it works out the velocity factor (VF) too. Leave it at 0 to skip. Then press NEXT.", 18);
+         "Sabes la longitud real del cable? Ponla con la rueda o - y +, y tambien calcula el factor de velocidad (VF). Dejala en 0 para saltarlo. Luego pulsa SIGUE.", 18);
     soft_keys(m);
     return;
   }
   if (m->cx_step == 1 || m->cx_step == 2) {
     highlight(y, h, T->accent);
-    dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, m->cx_step == 1 ? "STEP 1 OF 2" : "STEP 2 OF 2");
-    if (m->cx_busy) dt_text(18, y + 40, &dt_font_big, T->accent_text, DT_LEFT, "Measuring...");
+    dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, m->cx_step == 1 ? "PASO 1 DE 2" : "PASO 2 DE 2");
+    if (m->cx_busy) dt_text(18, y + 40, &dt_font_big, T->accent_text, DT_LEFT, "Midiendo...");
     else {
-      dt_text(18, y + 30, &dt_font_body, T->text, DT_LEFT, m->cx_step == 1 ? "Far end of the cable:" : "Now put on the far end:");
-      dt_text(18, y + 52, &dt_font_title, T->accent_text, DT_LEFT, m->cx_step == 1 ? "OPEN" : "A SHORT");
+      dt_text(18, y + 30, &dt_font_body, T->text, DT_LEFT, m->cx_step == 1 ? "Extremo del cable:" : "Ahora pon en el extremo:");
+      dt_text(18, y + 52, &dt_font_title, T->accent_text, DT_LEFT, m->cx_step == 1 ? "ABIERTO" : "UN CORTO");
     }
     y += h + 14;
     wrap(18, y, DT_W - 36, &dt_font_body, T->para, m->cx_step == 1
-         ? "Connect the cable to PORT 1 (CH0) and leave the far end open, with nothing on it. Then press MEASURE."
-         : "Put a short on the far end: a shorting plug, or the centre pin tied to the shield. Then press MEASURE.", 18);
+         ? "Conecta el cable al PUERTO 1 (CH0) con el otro extremo abierto, sin nada. Luego pulsa MEDIR."
+         : "Pon un corto en el extremo: un conector de corto, o el vivo unido a la malla. Luego pulsa MEDIR.", 18);
     if (m->cx_msg && !m->cx_busy) wrap(18, y + 4 * 18 + 12, DT_W - 36, &dt_font_body, T->warn, m->cx_msg, 18);
     soft_keys(m);
     return;
   }
   // Results
   highlight(y, h, T->accent);
-  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "IMPEDANCE (Z0)");
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, "IMPEDANCIA (Z0)");
   if (m->cx_z0 > 0) {
     dt_fmt_fixed(b1, m->cx_z0, m->cx_z0 < 100 ? 1 : 0);
     int w = dt_text_width(&dt_font_huge, b1);
     dt_text(14, y + 4, &dt_font_huge, T->strong, DT_LEFT, dt_strdup(b1));
     dt_text(14 + w + 6, y + 62, &dt_font_big, T->text, DT_LEFT, OHM);
   } else {
-    dt_text(18, y + 34, &dt_font_big, T->warn, DT_LEFT, "Couldn't tell");
-    dt_text(18, y + 66, &dt_font_body, T->para, DT_LEFT, "Try a longer cable, or check both ends.");
+    dt_text(18, y + 34, &dt_font_big, T->warn, DT_LEFT, "No se pudo saber");
+    dt_text(18, y + 66, &dt_font_body, T->para, DT_LEFT, "Prueba un cable mas largo o revisa los dos extremos.");
   }
   y += h;
   int rh = DT_CHECK_ROW_H;
   bool vf_odd = m->cx_vf > 0 && (m->cx_vf < 0.3f || m->cx_vf > 1.0f);
   if (m->cx_vf > 0) dt_fmt_fixed(b1, m->cx_vf, 2);
-  row(y, rh, "VELOCITY FACTOR", m->cx_vf > 0 ? dt_strdup(b1) : "enter a length", m->cx_vf > 0 ? (vf_odd ? T->warn : T->accent_text) : T->muted); y += rh;
+  row(y, rh, "FACTOR VELOCIDAD", m->cx_vf > 0 ? dt_strdup(b1) : "pon la longitud", m->cx_vf > 0 ? (vf_odd ? T->warn : T->accent_text) : T->muted); y += rh;
   if (m->cx_len) { char *p = cat(b1, m->cx_len); p = cat(p, " "); cat(p, m->cx_unit); }
-  row(y, rh, "LENGTH (YOURS)", m->cx_len ? dt_strdup(b1) : "-", T->text); y += rh;
+  row(y, rh, "LONGITUD (TUYA)", m->cx_len ? dt_strdup(b1) : "-", T->text); y += rh;
   { char *p = dt_fmt_fixed(b1, m->cx_delay * 1e9f, 1); cat(p, " ns"); }
-  row(y, rh, "DELAY (ONE WAY)", dt_strdup(b1), T->text); y += rh + 12;
+  row(y, rh, "RETARDO (IDA)", dt_strdup(b1), T->text); y += rh + 12;
   wrap(18, y, DT_W - 36, &dt_font_body, vf_odd ? T->warn : T->para,
-       vf_odd ? "That velocity factor is unlikely (real coax is about 0.60 to 0.95): check the length you entered."
-              : m->cx_vf > 0 ? "Z0 comes from the open and short readings, so it needs no VF. USE VF saves this velocity factor for Cable Check."
-                             : "Z0 comes from the open and short readings, so it needs no VF. Most coax is 50 or 75 " OHM "; twin-lead and ladder line are higher.", 18);
+       vf_odd ? "Ese factor de velocidad es raro (el coax real va de 0,60 a 0,95): revisa la longitud que pusiste."
+              : m->cx_vf > 0 ? "Z0 sale de las medidas en abierto y en corto, sin VF. USAR VF guarda este factor para Comprobar cable."
+                             : "Z0 sale de las medidas en abierto y en corto, sin VF. Casi todo el coax es de 50 o 75 " OHM "; la linea paralela y la escalerilla son mas altas.", 18);
   soft_keys(m);
 }
 
 //------------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Duplexer (DipStick EA)
+//------------------------------------------------------------------------------
+static char *fmt_mhz4(char *p, uint32_t f) {             // 145.6000 MHz
+  p = dt_fmt_uint(p, f / 1000000); *p++ = '.';
+  uint32_t r = f % 1000000 / 100;
+  for (uint32_t d = 1000; d; d /= 10) *p++ = (char)('0' + r / d % 10);
+  return cat(p, " MHz");
+}
+static char *fmt_db(char *p, float v, int dec) {        // ASCII '-': the title font has no MINUS glyph
+  if (v < 0) { p = cat(p, "-"); v = -v; }
+  p = dt_fmt_fixed(p, v, dec);
+  return cat(p, " dB");
+}
+static int dup_y(float db, int y0, int h) {               // 0 dB at the top, -100 dB at the bottom
+  if (!(db < 0)) db = 0;
+  if (db < -100) db = -100;
+  return y0 + (int)(-db * (h - 1) / 100);
+}
+static void build_dup(const dt_model_t *m) {
+  char b[32], *p;
+  int y = DT_STATUS_H, h = 100;
+  // Hero: pass loss and rejection
+  highlight(y, h, T->accent);
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "PASO EN RX" : "PASO EN TX");
+  dt_text(DT_W / 2 + 8, y + 8, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "RECHAZO TX" : "RECHAZO RX");
+  if (!m->dup_have) dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Midiendo...");
+  else {
+    fmt_db(b, m->dup_pass, 1);
+    dt_text(18, y + 30, &dt_font_title, m->dup_pass >= -1.5f ? T->good : m->dup_pass >= -3.0f ? T->text : T->warn, DT_LEFT, dt_strdup(b));
+    if (m->dup_rej > -99.0f) fmt_db(b, m->dup_rej, 0); else { p = cat(b, "< "); fmt_db(p, -99, 0); }
+    dt_text(DT_W / 2 + 8, y + 30, &dt_font_title, m->dup_rej <= -60.0f ? T->good : m->dup_rej <= -40.0f ? T->text : T->warn, DT_LEFT, dt_strdup(b));
+    dt_text(18, y + 74, &dt_font_small, T->muted, DT_LEFT, m->dup_pass >= -1.5f ? "bien: mejor de -1,5 dB" : "objetivo: mejor de -1,5 dB");
+    dt_text(DT_W / 2 + 8, y + 74, &dt_font_small, T->muted, DT_LEFT, "objetivo: -60 dB o mas");
+  }
+  y += h;
+  // Rows
+  int rh = DT_CHECK_ROW_H;
+  fmt_mhz4(b, m->dup_f);
+  row(y, rh, "REPETIDOR TX (TOCA)", dt_strdup(b), m->dup_br ? T->text : T->accent_text); y += rh;
+  fmt_mhz4(b, (uint32_t)((int32_t)m->dup_f + m->dup_off));
+  row(y, rh, "ENTRADA RX", dt_strdup(b), m->dup_br ? T->accent_text : T->text); y += rh;
+  int32_t o = m->dup_off < 0 ? -m->dup_off : m->dup_off;
+  p = cat(b, m->dup_off < 0 ? MINUS : "+");
+  if (o < 1000000) { p = dt_fmt_uint(p, o / 1000); cat(p, " kHz"); }
+  else { p = dt_fmt_fixed(p, o / 1e6f, 1); cat(p, " MHz"); }
+  row(y, rh, "OFFSET (TOCA: SIGNO)", dt_strdup(b), T->text); y += rh;
+  if (m->dup_have && m->dup_swr < 9.995f) dt_fmt_fixed(b, m->dup_swr, 2); else strcpy(b, m->dup_have ? "HI" : "-");
+  row(y, rh, "ROE EN EL PASO", dt_strdup(b), !m->dup_have ? T->text : m->dup_swr <= 1.5f ? T->good : m->dup_swr <= 2.0f ? T->text : T->warn); y += rh;
+  y += 6;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "RAMA RX: CH0 a RX, CH1 a ANT, carga en TX" : "RAMA TX: CH0 a TX, CH1 a ANT, carga en RX");
+  y += 17;
+  dt_text(18, y, &dt_font_small, m->dup_cal == 2 ? T->muted : T->warn, DT_LEFT,
+          m->dup_cal == 2 ? "Calibracion del duplexor: S21 corregido" : "S21 sin calibrar: pulsa CAL");
+  y += 22;
+  // Chart: S21 from 0 to -100 dB, pass (white) and reject (warn) lines
+  int x0 = DT_CHART_PX, w = DT_CHART_PW, gh = DT_KEYS_Y - 20 - y;
+  dt_frame(x0, y, w, gh, 1, T->border);
+  for (int g = 20; g < 100; g += 20) {
+    int gy = dup_y((float)-g, y, gh);
+    dt_hline(x0, gy, w, 1, T->rule);
+    p = cat(b, MINUS); dt_fmt_uint(p, g);
+    dt_text(x0 + 4, gy - 13, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
+  }
+  dt_text(x0 + 4, y + 3, &dt_font_small, T->muted, DT_LEFT, "0 dB");
+  if (m->chart_n >= 2) {
+    int xp = x0 + m->dup_ip * (w - 1) / (m->chart_n - 1), xr = x0 + m->dup_ir * (w - 1) / (m->chart_n - 1);
+    dt_vline(xp, y, gh, 1, T->strong);
+    dt_vline(xr, y, gh, 1, T->warn);
+    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = x0 + i * (w - 1) / (m->chart_n - 1); dt_pts[2 * i + 1] = dup_y(m->ca[i], y, gh); }
+    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+    bool tx_left = m->dup_off > 0;
+    int xtx = tx_left ? x0 + (w - 1) / 3 : x0 + 2 * (w - 1) / 3, xrx = tx_left ? x0 + 2 * (w - 1) / 3 : x0 + (w - 1) / 3;
+    dt_text(xtx, y + gh + 3, &dt_font_small, T->muted, DT_CENTER, "TX");
+    dt_text(xrx, y + gh + 3, &dt_font_small, T->muted, DT_CENTER, "RX");
+  }
+  soft_keys(m);
+}
+
 void dt_screen_build(const dt_model_t *m) {
   T = &dt_themes[m->theme < DT_THEME_COUNT ? m->theme : 0];
   dt_gfx_begin(T->bg);
@@ -1338,5 +1431,6 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_CABLE:    status_bar(m); build_cable(m); break;
     case DT_SCR_HELP:     status_bar(m); build_help(m); break;
     case DT_SCR_COAXT:    status_bar(m); build_coaxt(m); break;
+    case DT_SCR_DUP:      status_bar(m); build_dup(m); break;
   }
 }
