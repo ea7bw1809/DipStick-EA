@@ -1,5 +1,7 @@
 # DipStick EA
 
+> **🇬🇧 English:** DipStick EA is a Spanish build of DipStick Lite (HamRadioDude) with a Duplexer mode. For the English version, go to branch [`dipstick-ea-en`](../../tree/dipstick-ea-en) (NanoVNA-H 2.8") or [`dipstick-ea-h4-en`](../../tree/dipstick-ea-h4-en) (H4, test build). The original DipStick README is in [README-original.md](README-original.md).
+
 Versión en español de **DipStick Lite** (HamRadioDude) para el **NanoVNA-H de 2,8"** (STM32F072), con un modo **Duplexor** para ajustar duplexores de repetidor.
 
 Mantenida por **EA7BW**. ¿Tienes un **NanoVNA-H4** de 4"? Hay una versión de pruebas en la rama [`dipstick-ea-h4`](../../tree/dipstick-ea-h4). **English version** with the Duplexer mode: branches [`dipstick-ea-en`](../../tree/dipstick-ea-en) (2.8" H) and [`dipstick-ea-h4-en`](../../tree/dipstick-ea-h4-en) (H4, test build). Basada en DipStick Lite 0.16 ([HamRadioDude/NanoVNA-DipStick](https://github.com/HamRadioDude/NanoVNA-DipStick)), que a su vez se basa en NanoVNA-D de DiSlord y en el NanoVNA original de edy555. Licencia GPL, igual que el original. El README original del autor está en [README-original.md](README-original.md).
