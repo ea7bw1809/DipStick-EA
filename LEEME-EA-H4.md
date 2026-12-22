@@ -1,6 +1,6 @@
-# DipStick EA para NanoVNA-H4 (versión de pruebas)
+# DipStick EA para NanoVNA-H4
 
-> ⚠️ **Versión de pruebas.** Funciona en el simulador del firmware, pero aún no se ha probado en un H4 real. Si la pruebas, cuéntanos cómo va.
+> ✅ **Probada por usuarios en NanoVNA-H4 real.** El modo Duplexor aún no se ha probado con un duplexor real; si lo pruebas, cuéntanos cómo va.
 
 Versión en español de **DipStick DT-1.17** (HamRadioDude) para el **NanoVNA-H4 de 4"**, con el modo **Duplexor**. Mantenida por **EA7BW**. Para el H de 2,8" está la rama `dipstick-ea`.
 
