@@ -109,7 +109,7 @@
 #else
 // DipStick Lite for the 2.8" NanoVNA-H: landscape, the stock LCD code and fonts
 #define __DT_LITE__
-#define DT_LITE_VERSION "Lite 0.16"
+#define DT_LITE_VERSION "Lite 0.16-EA3-EN"
 #define __DT_ONLY__
 #endif
 // Experimental Lite build (make TARGET=F072 SMITH=1): SD card support, which Lite's screens never

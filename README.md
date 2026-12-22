@@ -1,3 +1,6 @@
+> **DipStick EA (English) with a Duplexer mode, by EA7BW**: see **[README-EA-EN.md](README-EA-EN.md)**. Windows kit: [release/DipStick-EA-EN-0.16-EA3-Windows.zip](release/DipStick-EA-EN-0.16-EA3-Windows.zip).
+> What follows is the original DipStick README.
+
 # Dude Tested and Friends firmware for the NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the

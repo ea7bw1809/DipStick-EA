@@ -46,7 +46,7 @@ void lcd_set_rotation(uint8_t r);
 #define C_BAD    RGB565(255, 60, 60)
 #define C_KEY    RGB565(40, 40, 40)
 
-enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS };
+enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS, LV_DUP };
 // PC link: USB or the board's serial pins, the stock CONNECTION setting. A unit
 // that had it on SERIAL before DipStick went in answers nothing over USB, and
 // the stock menu that changes it is gone (issue #20), so the menu lists it.
@@ -60,11 +60,11 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #endif
 // One table for both lists: the main menu is the entries up to Settings, and
 // the Settings list is the ones after it (LM_GEN on), as on the H4 (issue #97)
-enum { LM_CHECK, LM_TUNE, LM_CHART, LM_SMITH_E LM_HF, LM_CABLE, LM_COAX, LM_CAL, LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
+enum { LM_CHECK, LM_TUNE, LM_CHART, LM_SMITH_E LM_HF, LM_CABLE, LM_COAX, LM_DUP, LM_CAL, LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
 #define LM_MAIN_N  LM_GEN                  // entries on the main menu
 #define LM_SET_N   (LM_COUNT - LM_GEN)     // entries under Settings
 static const char *const l_menu[LM_COUNT] = {
-  "Antenna Check", "Tune Mode", "SWR Chart", LM_SMITH_S "HF Overview", "Cable Check", "Coax Test", "Calibrate", "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
+  "Antenna Check", "Tune Mode", "SWR Chart", LM_SMITH_S "HF Overview", "Cable Check", "Coax Test", "Duplexer", "Calibrate", "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
 };
 
 // ITU region, coded as on the H4: 0 or 1 = Region 2, 2 = Region 1, 3 = Region 3
@@ -87,8 +87,12 @@ static const l_calrange_t l_cal_ranges[] = {
   {"ADS-B",      940000000, 1120000000, 3},   // 978 and 1090 (chevybowtie, pull request #104)
 };
 #define L_CAL_PRESETS 4
-static const uint8_t l_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
-static const char *const l_cal_part[3] = {"OPEN", "SHORT", "LOAD"};
+static const uint8_t l_cal_type[4] = {CAL_OPEN, CAL_SHORT, CAL_LOAD, CAL_THRU};
+static const char *const l_cal_part[4] = {"OPEN", "SHORT", "LOAD", "THRU"};
+#define L_CAL_DUP   L_CAL_PRESETS          // cal_range: the duplexer sweep (adds THRU)
+#define L_DUP_SLOT  (SAVEAREA_MAX - 1)     // its own calibration slot
+#define L_DUP_PTS   97                     // 96 steps: TX and RX fall on points 32 and 64
+#define L_CAL_STEPS (L.cal_range == L_CAL_DUP ? 4 : 3)
 
 static const struct { const char *name; float vf; } l_coax[] = {
   {"RG-58", 0.66f}, {"RG-8X", 0.78f}, {"RG-213", 0.66f}, {"LMR-240", 0.84f}, {"LMR-400", 0.85f},
@@ -120,8 +124,14 @@ static struct {
   char kp[L_KP_LEN + 1];
   uint8_t kp_target;                     // 1: opened from Antenna Check, to type the TARGET
   const char *kp_err;
+  // Duplexer: repeater output (TX), signed offset to its input (RX), branch 0 TX / 1 RX,
+  // calibration found: 0 none, 1 S11 only, 2 with THRU
+  freq_t dup_f;
+  int32_t dup_off;
+  uint8_t dup_br, dup_cal, dup_oi;
 } L;
 
+static const char *l_cal_name(void) { return L.cal_range == L_CAL_DUP ? "DUPLEXER" : l_cal_ranges[L.cal_range].name; }
 bool dt_ui_active(void) { return L.active; }
 // Wait until nothing touches the screen
 static void l_touch_wait_up(void) { while (touch_check() != EVT_TOUCH_NONE) chThdSleepMilliseconds(10); }
@@ -426,6 +436,82 @@ static void l_tune_leave(void) {
   if (dt_band >= 0) dt_select_band(dt_band);
 }
 
+
+//------------------------------------------------------------------------------
+// Duplexer (DipStick EA): S21 from PORT 1 (CH0) to PORT 2 (CH1) around the repeater
+// output (TX) and input (RX). One sweep from 1 offset below to 1 offset above both,
+// 97 points, so TX and RX are exact points. Branch TX: pass at TX, reject at RX;
+// branch RX the other way round. S21 needs a THRU: the duplexer calibration
+// (OPEN, SHORT, LOAD on PORT 1, then a cable PORT 1 to PORT 2) over this sweep.
+//------------------------------------------------------------------------------
+static const uint32_t l_dup_offs[] = {600000, 1600000, 4600000, 5000000, 7600000, 9400000, 10000000};
+#define L_DUP_OFFS 7
+static void l_dup_range(freq_t *lo, freq_t *hi) {
+  int32_t o = L.dup_off < 0 ? -L.dup_off : L.dup_off;
+  freq_t a = L.dup_off < 0 ? L.dup_f + L.dup_off : L.dup_f;   // lower of TX, RX
+  *lo = a - o; *hi = a + 2 * o;
+}
+// Sweep points of TX and RX
+static int l_dup_itx(void) { return L.dup_off < 0 ? 64 : 32; }
+static float l_s21_db(int i) {
+  float m = measured[1][i][0] * measured[1][i][0] + measured[1][i][1] * measured[1][i][1];
+  if (!(m > 1e-12f)) m = 1e-12f;
+  return vna_log10f_x_10(m);
+}
+// For l_curve: 0 dB at the top, -100 dB at the bottom
+static float l_dup_point(int i) { float v = 101.0f + l_s21_db(i); return v < 1.0f ? 1.0f : v; }
+static void l_dup_apply(void) {
+  freq_t lo, hi;
+  l_dup_range(&lo, &hi);
+  int best = -1;
+  L.dup_cal = 0;
+  for (int id = 0; id < SAVEAREA_MAX; id++) {                 // a calibration with THRU over the sweep
+    const properties_t *p = get_properties(id);
+    if (p && (p->_cal_status & CALSTAT_APPLY) && (p->_cal_status & CALSTAT_ET) &&
+        p->_cal_frequency0 <= lo && p->_cal_frequency1 >= hi) best = id;
+  }
+  if (best >= 0) L.dup_cal = 2;
+  else if ((best = dt_cal_slot_for(lo, hi)) >= 0) L.dup_cal = 1;
+  if (best >= 0) load_properties(best);
+  else cal_status &= ~CALSTAT_APPLY;
+  set_sweep_points(L_DUP_PTS);
+  set_sweep_frequency(ST_START, lo);
+  set_sweep_frequency(ST_STOP, hi);
+  set_sweep_frequency(ST_START, lo);
+  dt_enter();
+  L.have = false;
+  L.dirty = true;
+}
+// New TX frequency (off 0: the usual offset for the band, RX below)
+static void l_dup_set(freq_t f, int32_t off) {
+  if (!off) {                                   // 2 m: -600 kHz; 70 cm: -7.6 MHz in Region 1, +5 MHz elsewhere
+    if (f < 300000000) { L.dup_oi = 0; off = -600000; }
+    else if (dt_itu == DT_ITU_R1) { L.dup_oi = 4; off = -7600000; }
+    else { L.dup_oi = 3; off = 5000000; }
+  }
+  L.dup_f = f; L.dup_off = off;
+  l_dup_apply();
+}
+static void l_dup_open(void) {
+  dt_enter();
+  if (!L.dup_f) { L.dup_f = 145600000; L.dup_off = -600000; }
+  l_dup_apply();
+  l_go(LV_DUP, 0);
+}
+static void l_dup_leave(void) {
+  set_sweep_points(SWEEP_POINTS_MAX);
+  if (dt_band >= 0) dt_select_band(dt_band);
+}
+static void l_dup_step(int dir) {
+  freq_t st = L.dup_f < 300000000 ? 12500 : 25000;
+  if (dir < 0 && L.dup_f < 20000000 + st) return;
+  L.dup_f += dir > 0 ? st : -st;
+  l_dup_apply();
+}
+static void l_dup_mhz(char *b, int n, freq_t f) {
+  plot_printf(b, n, "%u.%04u MHz", (unsigned)(f / 1000000), (unsigned)(f % 1000000 / 100));
+}
+
 //------------------------------------------------------------------------------
 // Number pad (issue #68): type the TARGET in Antenna Check, or the frequency in
 // Tune Mode, then kHz or MHz. As on the H4.
@@ -458,9 +544,15 @@ static freq_t l_kp_value(uint32_t unit) {
   return whole * unit + frac;
 }
 static void l_kp_enter(uint32_t unit) {
-  uint8_t back = L.kp_target ? LV_CHECK : LV_TUNE;
+  uint8_t back = L.kp_target == 2 ? LV_DUP : L.kp_target ? LV_CHECK : LV_TUNE;
   if (!L.kp[0]) { l_go(back, 0); return; }       // nothing typed: back unchanged
   freq_t f = l_kp_value(unit);
+  if (L.kp_target == 2) {                        // the repeater (TX) frequency
+    if (f < 20000000 || f > 1000000000) { L.kp_err = "20 to 1000 MHz"; L.live = true; return; }
+    l_dup_set(f, 0);
+    l_go(back, 0);
+    return;
+  }
   if (L.kp_target) {                             // the TARGET: anywhere in the sweep on screen
     if (f < frequency0 || f > frequency1) { L.kp_err = "Outside this band's sweep"; L.live = true; return; }
     dt_target_freq = f;
@@ -549,6 +641,10 @@ static void l_hf_zoom(void) {
 static uint8_t l_cal_check(uint8_t step) {
   int n = sweep_points, v_load = 0, v_open = 0, v_short = 0, v_openload = 0;
   if (step == 0) return 0;
+  if (step == 3) {                                 // THRU: most points must reach CH1
+    for (int i = 0; i < n; i++) { const float *t = cal_data[CAL_THRU][i]; if (t[0] * t[0] + t[1] * t[1] < 0.01f) v_load++; }
+    return v_load > n / 2 ? 5 : 0;
+  }
   for (int i = 0; i < n; i++) {
     const float *o = cal_data[CAL_OPEN][i], *s = cal_data[CAL_SHORT][i], *l = cal_data[CAL_LOAD][i];
     float span2 = (o[0] - s[0]) * (o[0] - s[0]) + (o[1] - s[1]) * (o[1] - s[1]);
@@ -585,9 +681,12 @@ static void l_render(void);
 
 static void l_cal_begin(uint8_t r) {
   L.cal_range = r;
-  set_sweep_points(SWEEP_POINTS_MAX);
-  set_sweep_frequency(ST_START, l_cal_ranges[r].lo);
-  set_sweep_frequency(ST_STOP, l_cal_ranges[r].hi);
+  freq_t lo, hi;
+  if (r == L_CAL_DUP) { l_dup_range(&lo, &hi); set_sweep_points(L_DUP_PTS); }
+  else { lo = l_cal_ranges[r].lo; hi = l_cal_ranges[r].hi; set_sweep_points(SWEEP_POINTS_MAX); }
+  set_sweep_frequency(ST_START, lo);
+  set_sweep_frequency(ST_STOP, hi);
+  set_sweep_frequency(ST_START, lo);
   cal_status = 0;
   L.cal_step = L.cal_warn = 0;
   l_go(LV_CAL_STEP, 0);
@@ -595,10 +694,10 @@ static void l_cal_begin(uint8_t r) {
 
 static void l_cal_advance(void) {
   L.cal_warn = 0;
-  if (L.cal_step < 2) { L.cal_step++; L.dirty = true; return; }
+  if (L.cal_step < L_CAL_STEPS - 1) { L.cal_step++; L.dirty = true; return; }
   cal_done();
   dt_cal_repair();
-  uint8_t slot = l_cal_ranges[L.cal_range].slot;
+  uint8_t slot = L.cal_range == L_CAL_DUP ? L_DUP_SLOT : l_cal_ranges[L.cal_range].slot;
   current_props._reserved = 0;
   L.cal_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
   l_go(LV_CAL_DONE, 0);
@@ -752,7 +851,7 @@ static void l_row(int y, const char *label, const char *value, pixel_t vc) {
 // vertical spans. Each point's strip is cleared and its grid lines and marker
 // redrawn just before its span goes in, so a new sweep replaces the old curve
 // strip by strip instead of the whole graph blinking
-static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *grid, const pixel_t *gcol, int ng, int mark) {
+static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *grid, const pixel_t *gcol, int ng, int mark, int mark2, float (*val)(int)) {
   int n = sweep_points, py = -1;
   if (n < 2) return;
   // Point i's column is gx + i * (gw - 2) / (n - 1), stepped with a remainder
@@ -765,7 +864,8 @@ static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *gr
     l_fill(x, gy, xe - x, gh, C_BG);
     for (int k = 0; k < ng; k++) l_fill(x, grid[k], xe - x, 1, gcol[k]);
     if (mark >= x && mark < xe) l_fill(mark, gy, 1, gh, C_TEXT);
-    float v = dt_swr_point(i);
+    if (mark2 >= x && mark2 < xe) l_fill(mark2, gy, 1, gh, C_BAD);
+    float v = val(i);
     if (!(v < top)) v = top;
     int y = gy + gh - 2 - (int)((v - 1.0f) / (top - 1.0f) * (gh - 3));
     int y0 = py < 0 ? y : (py < y ? py : y), y1 = py < 0 ? y : (py > y ? py : y);
@@ -842,7 +942,7 @@ static void l_check_screen(void) {
     int mark = -1;
     if (target >= frequency0 && target <= frequency1 && frequency1 > frequency0)
       mark = gx + (int)((float)(target - frequency0) / (float)(frequency1 - frequency0) * (gw - 2));
-    l_curve(gx, gy, gw, gh, 3.0f, grid, gcol, 2, mark);
+    l_curve(gx, gy, gw, gh, 3.0f, grid, gcol, 2, mark, -1, dt_swr_point);
   } else for (int k = 0; k < 2; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
   l_keys("MENU", "BAND-", "BAND+", l_cal_ok() ? "BANDS" : "CAL");
 }
@@ -904,7 +1004,7 @@ static void l_chart_screen(void) {
   if (L.marker < 0) L.marker = 0;
   if (L.marker >= n) L.marker = n - 1;
   if (L.have && n > 1) {
-    l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1));
+    l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1), -1, dt_swr_point);
     float v = dt_swr_point(L.marker);
     plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
     l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
@@ -1075,7 +1175,7 @@ static void l_hf_screen(void) {
   if (L.marker < 0) L.marker = 0;
   if (L.marker >= n) L.marker = n - 1;
   if (!L.have || n < 2) { for (int k = 0; k < 4; k++) l_fill(gx, grid[k], gw, 1, gcol[k]); l_keys("MENU", NULL, NULL, "CHECK"); return; }
-  l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1));
+  l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1), -1, dt_swr_point);
   float v = dt_swr_point(L.marker);
   plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
   l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
@@ -1195,30 +1295,33 @@ static void l_coax_screen(void) {
 
 static void l_cal_step_screen(void) {
   char b[40];
-  l_title("CALIBRATE", l_cal_ranges[L.cal_range].name);
+  l_title("CALIBRATE", l_cal_name());
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
-  plot_printf(b, sizeof b, "Step %d of 3", L.cal_step + 1);
+  int ns = L_CAL_STEPS;
+  plot_printf(b, sizeof b, "Step %d of %d", L.cal_step + 1, ns);
   l_text(8, 26, 0, 1, C_MUTED, C_BG, b);
   l_text(8, 46, 0, 1, C_TEXT, C_BG, "Attach the");
   l_text(8, 66, 0, 4, C_ACCENT, C_BG, l_cal_part[L.cal_step]);
-  l_lines(8, 112, 1, C_MUTED, 12, "On PORT 1 (CH0), finger-tight,\nthen MEASURE.");
-  for (int i = 0; i < 3; i++) {
-    int y = 148 + i * 26;
+  l_lines(8, 112, 1, C_MUTED, 12, L.cal_step == 3 ? "Cable from PORT 1 (CH0) to\nPORT 2 (CH1), then MEASURE." : "On PORT 1 (CH0), finger-tight,\nthen MEASURE.");
+  for (int i = 0; i < ns; i++) {
+    int y = ns == 4 ? 140 + i * 22 : 148 + i * 26;
     pixel_t c = i < L.cal_step ? C_GOOD : i == L.cal_step ? C_ACCENT : C_MUTED;
     l_text(16, y, 0, 2, c, C_BG, l_cal_part[i]);
     l_text(L_W - 16, y + 4, 2, 1, c, C_BG, i < L.cal_step ? "done" : i == L.cal_step ? "now" : "");
   }
   if (L.cal_warn) {
     static const char *const looks[5] = {"", "an OPEN", "a SHORT", "a LOAD", "a LOAD"};
-    if (L.cal_warn == 4) {
+    if (L.cal_warn == 5) {
+      l_lines(8, 232, 1, C_WARN, 12, "Nothing reaches CH1.\nCheck the cable.");
+    } else if (L.cal_warn == 4) {
       l_lines(8, 232, 1, C_WARN, 12, L.cal_step == 2 ? "OPEN and LOAD read alike:\nredo OPEN." : "The OPEN step read a LOAD:\nredo OPEN.");
     } else {
       plot_printf(b, sizeof b, "That reads like %s.", looks[L.cal_warn]);
       l_text(8, 232, 0, 1, C_WARN, C_BG, b);
       l_text(8, 244, 0, 1, C_WARN, C_BG, "Check the part.");
     }
-    l_keys("BACK", "IGNORE", NULL, L.cal_warn == 4 ? "REDO" : "MEASURE");
-  } else l_keys("BACK", NULL, NULL, "MEASURE");
+    l_keys("BACK", L.cal_step == 3 ? "SKIP" : "IGNORE", NULL, L.cal_warn == 4 ? "REDO" : "MEASURE");
+  } else l_keys("BACK", L.cal_step == 3 ? "SKIP" : NULL, NULL, "MEASURE");
 }
 
 static void l_cal_done_screen(void) {
@@ -1229,10 +1332,10 @@ static void l_cal_done_screen(void) {
     l_lines(8, 70, 1, C_TEXT, 12, "Flash didn't keep the calibration.\nTry again; if it fails again,\nplease open an issue on GitHub.");
   } else {
     l_text(8, 30, 0, 3, C_GOOD, C_BG, "Calibrated");
-    l_text(8, 70, 0, 2, C_TEXT, C_BG, l_cal_ranges[L.cal_range].name);
-    l_lines(8, 96, 1, C_MUTED, 12, "Every band in this range now\nuses it.");
+    l_text(8, 70, 0, 2, C_TEXT, C_BG, l_cal_name());
+    l_lines(8, 96, 1, C_MUTED, 12, L.cal_range == L_CAL_DUP ? (cal_status & CALSTAT_ET ? "S21 corrected for this\nrepeater and offset." : "No THRU: S21 not corrected.") : "Every band in this range now\nuses it.");
   }
-  l_keys("MENU", "REDO", NULL, "CHECK");
+  l_keys("MENU", "REDO", NULL, L.cal_range == L_CAL_DUP ? "VIEW" : "CHECK");
 }
 
 static void l_about_screen(void) {
@@ -1244,7 +1347,7 @@ static void l_about_screen(void) {
   l_text(8, 86, 0, 1, C_ACCENT, C_BG, "Community built");     // for everyone who tests, reports and sends code
   l_text(8, 99, 0, 1, C_TEXT, C_BG, "by Dude Tested and Friends");
   l_lines(8, 118, 1, C_MUTED, 12, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.");
-  l_lines(8, 160, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick");
+  l_lines(8, 160, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick\nDuplexer mode: EA7BW");
   if (L.about_taps >= 5) {
     l_fill(12, 196, L_W - 24, 40, C_ACCENT);
     l_text(L_W / 2, 206, 1, 2, C_BG, C_ACCENT, "DUDE APPROVED");
@@ -1253,7 +1356,7 @@ static void l_about_screen(void) {
 }
 
 static void l_keypad_screen(void) {
-  l_title(L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY", NULL);
+  l_title(L.kp_target == 2 ? "REPEATER TX" : L.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY", NULL);
   if (!l_live) {
     l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
     for (int i = 0; i < 12; i++) {
@@ -1265,7 +1368,58 @@ static void l_keypad_screen(void) {
   }
   l_textf(L_W - 10, 30, 2, 3, C_TEXT, C_BG, L_W - 20, L.kp);
   l_textf(8, 68, 0, 1, L.kp_err ? C_WARN : C_MUTED, C_BG, L_W - 16, L.kp_err ? L.kp_err : "Type it, then press kHz or MHz.");
-  l_keys("BACK", L.kp_target ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
+  l_keys("BACK", L.kp_target == 1 ? "RESET" : NULL, "kHz", "MHz");    // RESET: the target back to the MODE's frequency
+}
+
+static void l_dup_screen(void) {
+  char b[40];
+  int itx = l_dup_itx(), irx = 96 - itx;
+  int ip = L.dup_br ? irx : itx, ir = L.dup_br ? itx : irx;
+  l_title("DUPLEXER", L.dup_f < 300000000 ? "2m" : L.dup_f < 500000000 ? "70cm" : NULL);
+  if (!l_live) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
+  l_dup_mhz(b, sizeof b, L.dup_f);
+  l_row(24, "REPEATER TX (tap)", b, L.dup_br ? C_TEXT : C_ACCENT);
+  int32_t o = L.dup_off < 0 ? -L.dup_off : L.dup_off;
+  l_dup_mhz(b, sizeof b, L.dup_f + L.dup_off);
+  l_row(38, "INPUT RX", b, L.dup_br ? C_ACCENT : C_TEXT);
+  if (o < 1000000) plot_printf(b, sizeof b, "%c%u kHz", L.dup_off < 0 ? '-' : '+', (unsigned)(o / 1000));
+  else plot_printf(b, sizeof b, "%c%u.%u MHz", L.dup_off < 0 ? '-' : '+', (unsigned)(o / 1000000), (unsigned)(o % 1000000 / 100000));
+  l_row(52, "OFFSET (tap: flip sign)", b, C_TEXT);
+  l_textf(8, 68, 0, 1, C_MUTED, C_BG, L_W - 16, L.dup_br ? "RX BRANCH: RX port to CH0, ANT to CH1" : "TX BRANCH: TX port to CH0, ANT to CH1");
+  if (!l_live) {
+    l_hline(84, C_LINE);
+    l_text(8, 90, 0, 1, C_MUTED, C_BG, L.dup_br ? "PASS AT RX" : "PASS AT TX");
+    l_text(L_W / 2 + 4, 90, 0, 1, C_MUTED, C_BG, L.dup_br ? "REJECT AT TX" : "REJECT AT RX");
+  }
+  if (L.have) {
+    float p = l_s21_db(ip), r = l_s21_db(ir);
+    plot_printf(b, sizeof b, "%.1f dB", ARG_F(p));
+    l_textf(8, 104, 0, 2, p >= -1.5f ? C_GOOD : p >= -3.0f ? C_ACCENT : C_BAD, C_BG, L_W / 2 - 12, b);
+    if (r > -99.0f) plot_printf(b, sizeof b, "%.0f dB", ARG_F(r)); else strcpy(b, "< -99 dB");
+    l_textf(L_W / 2 + 4, 104, 0, 2, r <= -60.0f ? C_GOOD : r <= -40.0f ? C_ACCENT : C_BAD, C_BG, L_W / 2 - 12, b);
+    float v = dt_swr_point(ip);
+    if (v < 10.0f) plot_printf(b, sizeof b, "%.2f", ARG_F(v)); else strcpy(b, "HIGH");
+    l_row(130, "SWR AT PASS (CH1 = load)", b, v < 10.0f ? l_swr_color(v) : C_BAD);
+  } else {
+    l_textf(8, 104, 0, 2, C_MUTED, C_BG, L_W - 16, "Measuring...");
+    l_textf(8, 130, 0, 1, C_MUTED, C_BG, L_W - 16, "");
+  }
+  l_textf(8, 146, 0, 1, L.dup_cal == 2 ? C_MUTED : C_WARN, C_BG, L_W - 16,
+          L.dup_cal == 2 ? "Duplexer cal: S21 corrected" : "S21 not calibrated: press CAL");
+  int gx = L_CHART_X, gy = 162, gw = L_CHART_W, gh = 104;
+  int16_t grid[5]; pixel_t gcol[5];
+  for (int k = 0; k < 5; k++) {                                   // 0, -20 ... -80 dB
+    grid[k] = gy + gh - 2 - (100 - 20 * k) * (gh - 3) / 100;
+    gcol[k] = k == 0 ? C_MUTED : C_LINE;
+    if (!l_live) { plot_printf(b, sizeof b, "%d", -20 * k); l_text(gx - 3, grid[k] - 5, 2, 1, C_MUTED, C_BG, b); }
+  }
+  if (L.have) l_curve(gx, gy, gw, gh, 101.0f, grid, gcol, 5, gx + ip * (gw - 2) / 96, gx + ir * (gw - 2) / 96, l_dup_point);
+  else if (!l_live) for (int k = 0; k < 5; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
+  if (!l_live) {
+    l_text(gx + itx * (gw - 2) / 96, 268, 1, 1, C_MUTED, C_BG, "TX");
+    l_text(gx + irx * (gw - 2) / 96, 268, 1, 1, C_MUTED, C_BG, "RX");
+  }
+  l_keys("MENU", "BRANCH", "OFFSET", "CAL");
 }
 
 static void l_render(void) {
@@ -1289,6 +1443,7 @@ static void l_render(void) {
     case LV_ABOUT:     l_about_screen(); break;
     case LV_HF:        l_hf_screen(); break;
     case LV_KEYPAD:    l_keypad_screen(); break;
+    case LV_DUP:       l_dup_screen(); break;
   }
 }
 
@@ -1309,15 +1464,20 @@ static void l_back(void) {
   switch (L.view) {
     case LV_TUNE: l_tune_leave(); l_go(LV_MENU, LM_TUNE); break;
     case LV_HF: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_MENU, LM_HF); break;
-    case LV_CAL_STEP: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_CAL_SETUP, L.cal_range); break;
-    case LV_KEYPAD: l_go(L.kp_target ? LV_CHECK : LV_TUNE, 0); break;   // (Tune Mode keeps running under its number pad)
+    case LV_CAL_STEP:
+      if (L.cal_range == L_CAL_DUP) { l_dup_apply(); l_go(LV_DUP, 0); break; }
+      if (dt_band >= 0) dt_select_band(dt_band);
+      l_go(LV_CAL_SETUP, L.cal_range); break;
+    case LV_KEYPAD: l_go(L.kp_target == 2 ? LV_DUP : L.kp_target ? LV_CHECK : LV_TUNE, 0); break;   // (Tune Mode keeps running under its number pad)
+    case LV_DUP: l_dup_leave(); l_go(LV_MENU, LM_DUP); break;
     case LV_COAX:
       if (L.cx_step == 1 || L.cx_step == 2) { L.cx_step--; L.cx_err = 0; L.dirty = true; break; }
       l_go(LV_MENU, LM_COAX); break;
     case LV_SETTINGS: l_go(LV_MENU, LM_SET); break;
     case LV_ABOUT: l_go(LV_SETTINGS, LM_ABOUT - LM_GEN); break;
     case LV_CABLE: l_save_coax(); l_go(LV_MENU, LM_CABLE); break;
-    case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CAL_SETUP: case LV_CAL_DONE:
+    case LV_CAL_DONE: if (L.cal_range == L_CAL_DUP) { l_dup_apply(); l_go(LV_DUP, 0); break; }   // fall through
+    case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CAL_SETUP:
       l_go(LV_MENU, L.view == LV_CHECK ? LM_CHECK : L.view == LV_CHART ? LM_CHART : L.view == LV_SMITH ? LM_SMITH :
                     L.view == LV_BANDS ? LM_CHECK : LM_CAL);
       break;
@@ -1347,6 +1507,7 @@ static void l_select(void) {
         case LM_HF:    l_hf_open(); break;
         case LM_CABLE: L.saved_coax = L_CFG_COAX; L.cab_done = 0; l_go(LV_CABLE, 0); break;
         case LM_COAX:  L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
+        case LM_DUP:   l_dup_open(); break;
         case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
         case LM_SET:   l_go(LV_SETTINGS, 0); break;
         case LM_GEN:   config._band_mode = (config._band_mode + 1) % 3; si5351_set_band_mode(config._band_mode); config_save(); L.dirty = true; break;
@@ -1384,9 +1545,11 @@ static void l_select(void) {
     case LV_CAL_SETUP: l_cal_begin(L.sel); break;
     case LV_CAL_STEP:
       if (L.cal_warn == 4) { L.cal_step = 0; L.cal_warn = 0; L.dirty = true; }
+      else if (L.cal_warn == 5) { L.cal_warn = 0; l_cal_measure(); }
       else l_cal_measure();
       break;
-    case LV_CAL_DONE: l_open_check(); break;
+    case LV_CAL_DONE: if (L.cal_range == L_CAL_DUP) { l_dup_apply(); l_go(LV_DUP, 0); } else l_open_check(); break;
+    case LV_DUP: L.dup_br ^= 1; L.dirty = true; break;   // jog push: the other branch
     case LV_CHECK: dt_mode_cycle(1); L.dirty = true; break;   // jog push: next MODE (long push or MENU: back)
     case LV_CHART: case LV_SMITH: case LV_ABOUT: l_back(); break;
     case LV_HF: l_hf_zoom(); break;
@@ -1416,6 +1579,7 @@ static void l_move(int dir) {
       break;
     }
     case LV_CABLE: L_CFG_COAX = (L_CFG_COAX + L_COAX_COUNT + dir) % L_COAX_COUNT; L.dirty = true; break;
+    case LV_DUP: l_dup_step(dir); break;
     case LV_COAX:
       if (L.cx_step == 0) {
         int v = L.cx_len10 + dir * l_cx_steps[L.cx_lstep];
@@ -1490,15 +1654,21 @@ static void l_key(int k) {
         }
       }
       break;
+    case LV_DUP:                                    // MENU, BRANCH, OFFSET, CAL
+      if (k == 0) l_back();
+      if (k == 1) { L.dup_br ^= 1; L.dirty = true; }
+      if (k == 2) { L.dup_oi = (L.dup_oi + 1) % L_DUP_OFFS; l_dup_set(L.dup_f, L.dup_off < 0 ? -(int32_t)l_dup_offs[L.dup_oi] : (int32_t)l_dup_offs[L.dup_oi]); }
+      if (k == 3) l_cal_begin(L_CAL_DUP);
+      break;
     case LV_CAL_STEP:
       if (k == 0) l_back();
-      if (k == 1 && L.cal_warn) l_cal_advance();
+      if (k == 1 && (L.cal_warn || L.cal_step == 3)) { if (L.cal_step == 3) cal_status &= ~CALSTAT_THRU; l_cal_advance(); }
       if (k == 3) l_select();
       break;
     case LV_CAL_DONE:                               // MENU, REDO, -, CHECK
       if (k == 0) l_back();
       if (k == 1) l_cal_begin(L.cal_range);
-      if (k == 3) l_open_check();
+      if (k == 3) { if (L.cal_range == L_CAL_DUP) { l_dup_apply(); l_go(LV_DUP, 0); } else l_open_check(); }
       break;
     case LV_ABOUT: if (k == 0) l_back(); break;
     case LV_KEYPAD:                                 // BACK, RESET (the target only), kHz, MHz
@@ -1529,6 +1699,11 @@ static void l_touch(int x, int y) {
     return;
   }
   if (L.view == LV_TUNE && y >= 88 && y < 132) { l_kp_open(0); return; }   // tap FREQUENCY: type it
+  if (L.view == LV_DUP) {
+    if (y >= L_BAR_H && y < 36) { l_kp_open(2); return; }                    // tap TX: type it
+    if (y >= 36 && y < 66) { l_dup_set(L.dup_f, -L.dup_off); return; }      // tap RX or offset: other side
+    if (y >= 66 && y < 160) { L.dup_br ^= 1; L.dirty = true; return; }      // tap the values: other branch
+  }
   if (L.view == LV_CHECK) {
     // TARGET at y=116, MODE just under it (same layout as l_check_screen)
     if (y >= 116 && y < 130) { l_kp_open(1); return; }                     // tap TARGET: type it
@@ -1602,6 +1777,9 @@ bool dt_ui_draw(uint16_t redraw) {
     if (L.view == LV_TUNE) {
       dt_tune_read(&L.tune_swr, &L.tune_r, &L.tune_x);
       if (L.tune_swr < 50.0f && (!L.tune_best || L.tune_swr < L.tune_best)) L.tune_best = L.tune_swr;
+      L.live = true;
+    } else if (L.view == LV_DUP) {
+      L.have = true;
       L.live = true;
     } else if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || (L.view == LV_HF && L.hf_ok)) {
       dt_analyze(&L.res);
