@@ -44,7 +44,7 @@ void lcd_set_flip(bool flip);
 #define DT_THEME_IDX     ((DT_CFG_THEME & 0x0F) % DT_THEME_COUNT)
 #define DT_COAX_IDX      ((DT_CFG_THEME >> 4) % DT_COAX_COUNT)
 
-enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_KEYPAD, V_CHART, V_CABLE, V_HELP, V_CABLE_TBL, V_COAXT, V_ADV };
+enum { V_MENU, V_CHECK, V_MULTI, V_GROUPS, V_BANDS, V_CAL_SETUP, V_CAL_STEP, V_CAL_DONE, V_SETTINGS, V_ABOUT, V_SAVED, V_TUNE, V_KEYPAD, V_CHART, V_CABLE, V_HELP, V_CABLE_TBL, V_COAXT, V_ADV, V_DUP };
 
 // Main menu entries
 // Cable Check coax types: velocity factor (typical; foam and solid versions differ)
@@ -76,8 +76,8 @@ static const struct { const char *name; freq_t f; } dt_loss_tbl[] = {
 // The main menu holds what a first-time user needs. Charts and tests that go deeper sit one
 // level down, under Advanced, so new ones never crowd the first screen.
 enum { M_CHECK, M_MULTI, M_TUNE, M_SWR, M_CABLE, M_SAVED, M_CAL, M_ADV, M_SETTINGS, M_COUNT };
-enum { A_SMITH, A_RX, A_COAXT, A_COUNT };   // the SWR Chart is on the main menu: an SWR curve is a beginner's view too
-#define DT_VERSION "DT-1.17"      // shown on the About screen (H4 and V2 builds)
+enum { A_SMITH, A_RX, A_COAXT, A_DUP, A_COUNT };   // the SWR Chart is on the main menu: an SWR curve is a beginner's view too
+#define DT_VERSION "DT-1.17-EA1-EN"      // shown on the About screen (H4 and V2 builds)
 #define DT_FV2_VERSION "V0.17"    // the NanoVNA-F V2 port's own version (the same number is in NANOVNA_F_V2/Makefile)
 #if defined(DT_FV2)
 #ifdef DT_FV3                     // NanoVNA-F V3: its own version number (the same number is in NANOVNA_F_V2/Makefile)
@@ -210,9 +210,20 @@ static struct {
   float tune_swr, tune_r, tune_x, tune_best;
   // frequency keypad (Tune Mode, and Antenna Check's TARGET)
   char kp[DT_KP_LEN + 1];
-  uint8_t kp_target;                   // the keypad was opened from Antenna Check, to type the TARGET (issue #68)
+  uint8_t kp_target;                   // 1: Antenna Check's TARGET (issue #68); 2: the duplexer's repeater (EA)
   const char *kp_err;
+  // duplexer (EA): repeater output, signed offset to its input, branch, calibration found
+  freq_t dup_f;
+  int32_t dup_off;
+  uint8_t dup_br, dup_cal, dup_oi, dup_have;
 } U;
+#define DT_CAL_DUP   (DT_CAL_PRESETS + 1)     // EA: cal_range of the duplexer calibration (adds THRU)
+#define DT_DUP_PTS   193                      // 192 steps: RX and TX fall on points 64 and 128
+#define DT_CAL_STEPS (U.cal_range == DT_CAL_DUP ? 4 : 3)
+static void dt_dup_range(freq_t *lo, freq_t *hi);
+static void dt_dup_apply(void);
+static float dt_s21_db(int i);
+static void dt_dup_leave(void);
 static char dt_cal_warn[64];                       // what dt_cal_start() found ("Replaces what " + band + " and others use. START again.")
 
 static const freq_t dt_tune_steps[] = {100, 1000, 10000, 100000, 1000000};
@@ -440,12 +451,16 @@ static const char *const dt_adv_notes[] = {
   "Impedance on the Smith chart, with the 2:1 circle and a marker.",
   "Resistance and reactance across the band, with a marker.",
   "A cable's impedance (Z0) from open and shorted readings, and its VF if you know the length.",
+  "Pass loss and rejection of each branch of a repeater duplexer (S21, CH0 to CH1), live.",
 };
 _Static_assert(sizeof dt_adv_notes / sizeof dt_adv_notes[0] == A_COUNT, "one note per Advanced entry");
 
 // Help pages: '#' starts a heading line, '\n' a new paragraph
 static const char *dt_help_text(uint8_t view) {
   switch (view) {
+  case V_DUP:      return "#DUPLEXER\nMeasures the pass loss and rejection of each branch of a duplexer (S21, CH0 to CH1). TX branch: CH0 to the TX port, CH1 to ANT and a 50 " OHM " load on RX. RX branch: CH0 to RX and the load on TX.\n"
+                          "#CONTROLS\nTap REPEATER TX to type the output; the jog moves it 12.5 or 25 kHz. OFFSET picks the offset; tap its row to flip the sign. BRANCH, or a push of the jog, swaps the branch.\n"
+                          "#CALIBRATE\nCAL does open, short, load and THRU (cable from PORT 1 to PORT 2) over this sweep. Without it S21 cannot be trusted.";
   case V_ADV:      return "#ADVANCED\nThe screens here go further than SWR: the Smith chart and R + jX across the band, each with a marker, and Coax Test for a cable's impedance.\n"
                           "Nothing here is needed to check an antenna. Antenna Check does that. Hold the push, or press MENU, to return to the main menu.";
   case V_MENU:     return
@@ -536,12 +551,13 @@ static void dt_build_model(void) {
     break;
   }
   case V_ADV: {
-    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test"};
+    static const char *const labels[A_COUNT] = {"Smith Chart", "R + jX Chart", "Coax Test", "Duplexer"};
     M.screen = DT_SCR_MENU; M.title = "ADVANCED"; M.numbered = 1;
     M.cal = dt_cal_state();
     for (int i = 0; i < A_COUNT; i++) M.items[i].label = labels[i];
     M.items[A_SMITH].value = M.items[A_RX].value = dt_band >= 0 ? dt_bands[dt_band].name : NULL;
     M.items[A_COAXT].value = "Z0, VF";
+    M.items[A_DUP].value = "S21";
     M.n_items = A_COUNT;
     M.note = dt_adv_notes[U.sel < A_COUNT ? U.sel : 0];
     dt_set_keys("MENU", "UP", "DOWN", "OPEN");
@@ -655,8 +671,10 @@ static void dt_build_model(void) {
   case V_CAL_STEP:
     M.screen = DT_SCR_CAL_STEP; M.cal_name = dt_cal_name;
     M.cal_step = U.cal_step; M.cal_done_mask = U.cal_done; M.cal_warn = U.cal_warn; M.cal_busy = U.cal_busy;
+    M.cal_steps = DT_CAL_STEPS;
     M.key_wide_last = 1;
     if (U.cal_busy)      dt_set_keys("BACK", "MEASURING", NULL, NULL);
+    else if (U.cal_step == 3) dt_set_keys("BACK", "SKIP", U.cal_warn ? "MEASURE AGAIN" : "MEASURE", NULL);   // THRU
     else if (U.cal_warn == 5) dt_set_keys("BACK", "REDO OPEN", NULL, NULL);
     else if (U.cal_warn == 4) dt_set_keys("BACK", "IGNORE", "REDO OPEN", NULL);
     else if (U.cal_warn) dt_set_keys("BACK", "IGNORE", "MEASURE AGAIN", NULL);
@@ -665,6 +683,7 @@ static void dt_build_model(void) {
   case V_CAL_DONE: {
     M.screen = DT_SCR_CAL_DONE; M.title = "CALIBRATE"; M.cal = 1; M.cal_save_bad = U.cal_save_bad;
     M.cal_name = dt_cal_name; M.cal_lo = cal_frequency0; M.cal_hi = cal_frequency1; M.cal_points = cal_sweep_points;
+    M.cal_steps = DT_CAL_STEPS;
     int first = -1, last = -1;
     for (int b = 0; b < DT_BAND_COUNT && M.cal_band_n < 12; b++)
       if (dt_band_lo(b) >= cal_frequency0 && dt_band_hi(b) <= cal_frequency1) {
@@ -681,7 +700,7 @@ static void dt_build_model(void) {
       M.cal_bands = span;
     } else M.cal_bands = "-";
     M.key_wide_last = 1;
-    dt_set_keys("MENU", "REDO", "ANTENNA CHECK", NULL);
+    dt_set_keys("MENU", "REDO", U.cal_range == DT_CAL_DUP ? "DUPLEXER" : "ANTENNA CHECK", NULL);
     break;
   }
   case V_SETTINGS: {
@@ -795,6 +814,24 @@ static void dt_build_model(void) {
     dt_set_keys(U.chart_adv ? "BACK" : "MENU", DT_KEY_DOWN, DT_KEY_UP, "CHART");
     break;
   }
+  case V_DUP: {                                    // EA: duplexer
+    M.screen = DT_SCR_DUP; M.title = "DUPLEXER";
+    M.band = U.dup_f < 300000000 ? "2m" : U.dup_f < 500000000 ? "70cm" : NULL;
+    M.cal = U.dup_cal == 2 ? 1 : 0;
+    M.dup_f = U.dup_f; M.dup_off = U.dup_off; M.dup_br = U.dup_br; M.dup_cal = U.dup_cal;
+    M.f0 = frequency0; M.f1 = frequency1;
+    int irx = U.dup_off < 0 ? 32 : 64, itx = 96 - irx;   // chart points (every 2nd sweep point)
+    M.dup_ip = U.dup_br ? irx : itx; M.dup_ir = U.dup_br ? itx : irx;
+    if (U.dup_have && sweep_points == DT_DUP_PTS) {
+      for (int i = 0; i < 97; i++) M.ca[i] = dt_s21_db(2 * i);
+      M.chart_n = 97;
+      M.dup_have = 1;
+      M.dup_pass = M.ca[M.dup_ip]; M.dup_rej = M.ca[M.dup_ir];
+      M.dup_swr = dt_swr_point(2 * M.dup_ip);
+    }
+    dt_set_keys("MENU", "BRANCH", "OFFSET", "CAL");
+    break;
+  }
   case V_CABLE: {
     // The list previews length from the highlighted cable. Otherwise a saved
     // custom velocity factor wins over the named coax.
@@ -877,10 +914,10 @@ static void dt_build_model(void) {
     break;
   }
   case V_KEYPAD:
-    M.screen = DT_SCR_KEYPAD; M.title = U.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY";
+    M.screen = DT_SCR_KEYPAD; M.title = U.kp_target == 2 ? "REPEATER TX" : U.kp_target ? "ENTER TARGET" : "ENTER FREQUENCY";
     M.kp_text = U.kp;
     M.kp_err = U.kp_err;
-    if (U.kp_target) dt_set_keys("BACK", "RESET", "kHz", "MHz");      // RESET: the target back to the MODE's frequency
+    if (U.kp_target == 1) dt_set_keys("BACK", "RESET", "kHz", "MHz");      // RESET: the target back to the MODE's frequency
     else             dt_set_keys("BACK", "kHz", "MHz", NULL);
     break;
   case V_SAVED: {
@@ -968,6 +1005,7 @@ bool dt_ui_draw(uint16_t redraw) {
     dt_analyze(&U.res);
     U.have = true;
     if (U.view == V_CHECK || U.view == V_CHART) U.dirty = true;
+    if (U.view == V_DUP) { U.dup_have = 1; U.dirty = true; }
     // Save the band picked with the arrows once it has stayed for 5 s, so
     // stepping through several bands is one flash write, not one per press
     if (U.band_save && dt_band >= 0 && chVTGetSystemTimeX() - U.band_time >= MS2ST(5000)) {
@@ -1054,21 +1092,25 @@ void dt_ui_start(void) {
 //------------------------------------------------------------------------------
 // Calibration wizard
 //------------------------------------------------------------------------------
-static const uint8_t dt_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
+static const uint8_t dt_cal_type[4] = {CAL_OPEN, CAL_SHORT, CAL_LOAD, CAL_THRU};
 
 static void dt_cal_begin(uint8_t range) {
   freq_t lo, hi;
   U.cal_range = range;
-  if (range < DT_CAL_PRESETS) {
+  if (range == DT_CAL_DUP) {
+    dt_dup_range(&lo, &hi);
+    strcpy(dt_cal_name, "DUPLEXER");
+  } else if (range < DT_CAL_PRESETS) {
     lo = dt_cal_ranges[range].lo; hi = dt_cal_ranges[range].hi;
     strcpy(dt_cal_name, dt_cal_ranges[range].name);
   } else {
     dt_view_range(dt_band, &lo, &hi);
     strcpy(dt_cal_name, dt_bands[dt_band].name);
   }
-  set_sweep_points(SWEEP_POINTS_MAX);
+  set_sweep_points(range == DT_CAL_DUP ? DT_DUP_PTS : SWEEP_POINTS_MAX);
   set_sweep_frequency(ST_START, lo);
   set_sweep_frequency(ST_STOP, hi);
+  set_sweep_frequency(ST_START, lo);
   cal_status = 0;
   U.cal_step = U.cal_done = U.cal_warn = U.cal_busy = 0;
   dt_go(V_CAL_STEP, 0);
@@ -1096,6 +1138,10 @@ static void dt_cal_begin(uint8_t range) {
 static uint8_t dt_cal_check(uint8_t step) {
   int n = sweep_points, votes_load = 0, votes_open = 0, votes_short = 0, votes_open_load = 0, judged = 0, es_bad = 0;
   if (step == 0) return 0;
+  if (step == 3) {                                 // EA, THRU: most points must reach CH1
+    for (int i = 0; i < n; i++) { const float *t = cal_data[CAL_THRU][i]; if (t[0] * t[0] + t[1] * t[1] < 0.01f) votes_load++; }
+    return votes_load > n / 2 ? 6 : 0;
+  }
   for (int i = 0; i < n; i++) {
     const float *o = cal_data[CAL_OPEN][i], *s = cal_data[CAL_SHORT][i], *l = cal_data[CAL_LOAD][i];
     judged++;
@@ -1169,14 +1215,14 @@ static int dt_band_only_slot(freq_t lo, freq_t hi) {
 static void dt_cal_advance(void) {
   U.cal_warn = 0;
   U.cal_done |= 1 << U.cal_step;
-  if (U.cal_step < 2) { U.cal_step++; U.dirty = true; return; }
+  if (U.cal_step < DT_CAL_STEPS - 1) { U.cal_step++; U.dirty = true; return; }
   // All three done: compute and save
   cal_done();
   dt_cal_repair();                           // spikes where the generator changes mode
 #ifdef DT_V2
   int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : DT_CAL_BAND_SLOT;
 #else
-  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);
+  int slot = U.cal_range < DT_CAL_PRESETS ? dt_cal_ranges[U.cal_range].slot : dt_band_only_slot(cal_frequency0, cal_frequency1);   // EA: the duplexer too
 #endif
   current_props._reserved = 0;               // a new calibration is never "imported"
   U.cal_save_bad = caldata_save(slot) != 0 || !caldata_verify(slot);
@@ -1521,6 +1567,7 @@ static void dt_back(void) {
     // again (as Lite does). Without this the menu said NEEDED and readings were uncalibrated
     // until a band was opened, though the saved calibration was untouched.
     case V_CAL_STEP:
+      if (U.cal_range == DT_CAL_DUP) { dt_dup_apply(); dt_go(V_DUP, 0); break; }   // EA
       if (dt_band >= 0) dt_select_band(dt_band);
       else { int sl = dt_any_cal_slot(); if (sl >= 0) load_properties(sl); }
       dt_go(V_CAL_SETUP, U.cal_range); break;
@@ -1529,7 +1576,8 @@ static void dt_back(void) {
     case V_ABOUT:     dt_go(V_SETTINGS, S_ABOUT); break;
     case V_SAVED:     dt_go(V_MENU, M_SAVED); break;
     case V_TUNE:      dt_go(V_MENU, M_TUNE); break;
-    case V_KEYPAD:    dt_go(U.kp_target ? V_CHECK : V_TUNE, 0); break;
+    case V_KEYPAD:    dt_go(U.kp_target == 2 ? V_DUP : U.kp_target ? V_CHECK : V_TUNE, 0); break;
+    case V_DUP:       dt_dup_leave(); dt_go(V_ADV, A_DUP); break;
     case V_CHART:                                  // back to the menu it was opened from
       if (U.chart_adv) dt_go(V_ADV, U.chart == DT_CHART_RX ? A_RX : A_SMITH);
       else             dt_go(V_MENU, M_SWR);
@@ -1722,6 +1770,70 @@ static void dt_tune_leave(void) {
   else { int s = dt_any_cal_slot(); if (s >= 0) load_properties(s); }
 }
 
+//------------------------------------------------------------------------------
+// Duplexer (DipStick EA): S21 from PORT 1 (CH0) to PORT 2 (CH1) around the repeater
+// output (TX) and input (RX). One sweep from one offset below the lower of the two
+// to one offset above the higher, 193 points, so both fall on sweep points (64, 128).
+// Branch TX: pass at TX, reject at RX; branch RX the other way round. The duplexer
+// calibration adds a THRU (cable from PORT 1 to PORT 2) and is saved like a
+// "Solo esta banda" calibration, so the same repeater calibrated again keeps its slot.
+//------------------------------------------------------------------------------
+static const uint32_t dt_dup_offs[] = {600000, 1600000, 4600000, 5000000, 7600000, 9400000, 10000000};
+#define DT_DUP_OFFS 7
+static void dt_dup_range(freq_t *lo, freq_t *hi) {
+  int32_t o = U.dup_off < 0 ? -U.dup_off : U.dup_off;
+  freq_t a = U.dup_off < 0 ? U.dup_f + U.dup_off : U.dup_f;     // the lower of TX and RX
+  *lo = a - o; *hi = a + 2 * o;
+}
+static float dt_s21_db(int i) {
+  float m = measured[1][i][0] * measured[1][i][0] + measured[1][i][1] * measured[1][i][1];
+  if (!(m > 1e-12f)) m = 1e-12f;
+  return 10.0f * log10f(m);
+}
+static void dt_dup_apply(void) {
+  freq_t lo, hi;
+  dt_dup_range(&lo, &hi);
+  int best = -1, s11 = -1;
+  for (int id = 0; id < SAVEAREA_MAX; id++) {                 // a calibration over the sweep: with THRU first
+    const properties_t *p = get_properties(id);
+    if (!p || !(p->_cal_status & CALSTAT_APPLY) || p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
+    if (p->_cal_status & CALSTAT_ET) best = id; else if (s11 < 0) s11 = id;
+  }
+  U.dup_cal = best >= 0 ? 2 : s11 >= 0 ? 1 : 0;
+  if (best < 0) best = s11;
+  if (best >= 0) load_properties(best);
+  else cal_status &= ~CALSTAT_APPLY;
+  set_sweep_points(DT_DUP_PTS);
+  set_sweep_frequency(ST_START, lo);
+  set_sweep_frequency(ST_STOP, hi);
+  set_sweep_frequency(ST_START, lo);
+  U.dup_have = 0;
+  U.dirty = true;
+}
+static void dt_dup_set(freq_t f, int32_t off) {               // off 0: the usual offset for the band, RX below
+  if (!off) {                                    // 2 m: -600 kHz; 70 cm: -7.6 MHz in Region 1, +5 MHz elsewhere
+    if (f < 300000000) { U.dup_oi = 0; off = -600000; }
+    else if (dt_itu == DT_ITU_R1) { U.dup_oi = 4; off = -7600000; }
+    else { U.dup_oi = 3; off = 5000000; }
+  }
+  U.dup_f = f; U.dup_off = off;
+  dt_dup_apply();
+}
+static void dt_dup_open(void) {
+  dt_enter();
+  if (!U.dup_f) { U.dup_f = 145600000; U.dup_off = -600000; U.dup_oi = 0; }
+  dt_dup_apply();
+  dt_go(V_DUP, 0);
+}
+static void dt_dup_leave(void) { dt_tune_leave(); }
+static void dt_dup_move(int dir) {
+  freq_t st = U.dup_f < 300000000 ? 12500 : 25000;
+  if (dir < 0 && U.dup_f < 20000000 + st) return;
+  if (dir > 0 && U.dup_f + st > 1000000000) return;
+  U.dup_f += dir > 0 ? st : -st;
+  dt_dup_apply();
+}
+
 // Frequency keypad: digits and one decimal point, then kHz or MHz
 static void dt_kp_open(void) {
   U.kp[0] = 0; U.kp_err = NULL; U.kp_target = 0;
@@ -1759,6 +1871,13 @@ static freq_t dt_kp_value(uint32_t unit) {
 
 static void dt_kp_enter(uint32_t unit) {
   freq_t f = dt_kp_value(unit);
+  if (U.kp_target == 2) {                          // EA: the duplexer's repeater output
+    if (!U.kp[0]) { dt_go(V_DUP, 0); return; }
+    if (f < 20000000 || f > 1000000000) { U.kp_err = "20 to 1000 MHz"; U.dirty = true; return; }
+    dt_go(V_DUP, 0);
+    dt_dup_set(f, 0);
+    return;
+  }
   if (U.kp_target) {                               // Antenna Check's TARGET: anywhere in the sweep on screen
     if (!U.kp[0]) { dt_go(V_CHECK, 0); return; }   // nothing typed: back unchanged
     if (f < frequency0 || f > frequency1) { U.kp_err = "Outside this band's sweep"; U.dirty = true; return; }
@@ -1824,7 +1943,8 @@ static void dt_select(void) {
     }
     break;
   case V_ADV:
-    if (U.sel == A_COAXT) { U.cx_step = 0; U.cx_err = 0; if (!U.cx_lstep) U.cx_lstep = 1; dt_go(V_COAXT, 0); }
+    if (U.sel == A_DUP) dt_dup_open();
+    else if (U.sel == A_COAXT) { U.cx_step = 0; U.cx_err = 0; if (!U.cx_lstep) U.cx_lstep = 1; dt_go(V_COAXT, 0); }
     else if (U.sel < A_COAXT) { U.chart_adv = 1; dt_chart_open(DT_CHART_SMITH + U.sel - A_SMITH); }
     break;
   case V_MULTI:
@@ -1841,7 +1961,7 @@ static void dt_select(void) {
   case V_BANDS:     dt_open_band(dt_groups[U.group].first + U.sel); break;
   case V_CAL_SETUP: dt_cal_start(U.sel); break;
   case V_CAL_STEP:  if (!U.cal_busy) dt_cal_measure(); break;
-  case V_CAL_DONE:  dt_open_check(); break;
+  case V_CAL_DONE:  if (U.cal_range == DT_CAL_DUP) { dt_dup_apply(); dt_go(V_DUP, 0); } else dt_open_check(); break;
   case V_SETTINGS:
     switch (U.sel) {
       case S_THEME:  DT_CFG_THEME = (DT_CFG_THEME & 0xF0) | ((DT_THEME_IDX + 1) % DT_THEME_COUNT); break;
@@ -1888,6 +2008,7 @@ static void dt_select(void) {
     else dt_cable_measure();
     break;
   case V_KEYPAD: dt_kp_enter(1000000); break;      // jog push: MHz
+  case V_DUP: U.dup_br ^= 1; U.dirty = true; break; // EA: jog push, the other branch
   case V_COAXT:                                    // jog push: the main key
     if (U.cx_busy) break;
     if (U.cx_step == 0) { U.cx_step = 1; U.dirty = true; }
@@ -1900,6 +2021,7 @@ static void dt_select(void) {
 
 static void dt_move(int dir) {
   if (U.view == V_TUNE) { dt_tune_move(dir); return; }
+  if (U.view == V_DUP) { dt_dup_move(dir); return; }
   if (U.view == V_COAXT) {                         // jog sets the real length
     if (U.cx_step != 0) return;
     int v = U.cx_len10 + (dir > 0 ? 1 : -1) * dt_cx_steps[U.cx_lstep % 3];
@@ -1978,9 +2100,17 @@ static void dt_key(int k) {
     if (k == 2) dt_multi_scan();
     if (k == 3) dt_select();
     break;
+  case V_DUP:                                      // EA: MENU, RAMA, OFFSET, CAL
+    if (k == 0) dt_back();
+    if (k == 1) { U.dup_br ^= 1; U.dirty = true; }
+    if (k == 2) { U.dup_oi = (U.dup_oi + 1) % DT_DUP_OFFS; int32_t o = (int32_t)dt_dup_offs[U.dup_oi]; dt_dup_set(U.dup_f, U.dup_off < 0 ? -o : o); }
+    if (k == 3) dt_cal_begin(DT_CAL_DUP);
+    break;
   case V_CAL_STEP:
     if (U.cal_busy) break;
     if (k == 0) dt_back();
+    else if (U.cal_step == 3 && k == 1) { cal_status &= ~CALSTAT_THRU; U.cal_warn = 0; dt_cal_advance(); }   // EA: OMITIR the THRU
+    else if (U.cal_step == 3) dt_cal_measure();
     else if (U.cal_warn == 5) dt_cal_redo_open();
     else if (U.cal_warn && k == 1) dt_cal_advance();
     else if (U.cal_warn == 4) dt_cal_redo_open();
@@ -1989,7 +2119,7 @@ static void dt_key(int k) {
   case V_CAL_DONE:
     if (k == 0) dt_go(V_MENU, M_CHECK);
     if (k == 1) dt_cal_begin(U.cal_range);
-    if (k == 2) dt_open_check();
+    if (k == 2) { if (U.cal_range == DT_CAL_DUP) { dt_dup_apply(); dt_go(V_DUP, 0); } else dt_open_check(); }
     break;
   case V_ABOUT:
     dt_back();
@@ -2045,7 +2175,7 @@ static void dt_key(int k) {
     break;
   case V_KEYPAD:
     if (k == 0) dt_back();
-    else if (U.kp_target) {                        // BACK, RESET, kHz, MHz
+    else if (U.kp_target == 1) {                   // BACK, RESET, kHz, MHz
       if (k == 1) { dt_mode_apply(); dt_go(V_CHECK, 0); }
       if (k == 2) dt_kp_enter(1000);
       if (k == 3) dt_kp_enter(1000000);
@@ -2137,6 +2267,13 @@ static void dt_touch(int lx, int ly) {
   if (U.view == V_CHECK && y >= DT_CHECK_MODE_Y && y < DT_CHECK_MODE_Y + DT_CHECK_MODE_H) {   // tap MODE: next band-plan segment
     dt_mode_cycle(1);
     U.dirty = true;
+  }
+  if (U.view == V_DUP) {                         // EA: TX row types it, RX / offset rows flip the side, the numbers swap the branch
+    int r = (y - DT_STATUS_H - 100) / DT_CHECK_ROW_H;
+    if (y < DT_STATUS_H + 100) { U.dup_br ^= 1; U.dirty = true; }
+    else if (r == 0) { U.kp[0] = 0; U.kp_err = NULL; U.kp_target = 2; dt_go(V_KEYPAD, 0); }
+    else if (r == 1 || r == 2) dt_dup_set(U.dup_f, -U.dup_off);
+    return;
   }
   if (U.view == V_TUNE && y < DT_STATUS_H + 100) dt_go(V_MENU, M_TUNE);
   if (U.view == V_TUNE && y >= DT_STATUS_H + 100 && y < DT_STATUS_H + 100 + DT_CHECK_ROW_H) dt_kp_open();   // tap FREQUENCY

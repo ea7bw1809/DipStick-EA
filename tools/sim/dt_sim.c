@@ -52,6 +52,8 @@ enum { TRC_LOGMAG = 0, TRC_SMITH = 3, TRC_SWR = 6, TRC_R = 9, TRC_X = 10 };
 #define CALSTAT_ED 0x01
 #define CALSTAT_ES 0x20
 #define CALSTAT_ER 0x40
+#define CALSTAT_THRU 0x08
+#define CALSTAT_ET 0x80
 #define REDRAW_PLOT 0x01
 #define REDRAW_ALL  0x02
 #define UI_NORMAL 0
@@ -213,7 +215,9 @@ static void lcd_bulk(int x, int y, int w, int h) {
 //------------------------------------------------------------------------------
 // Simulated world: an antenna (sum of series-RLC resonances) and the cal parts
 //------------------------------------------------------------------------------
-enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE };
+enum { PART_ANTENNA, PART_OPEN, PART_SHORT, PART_LOAD, PART_NOTHING, PART_CABLE, PART_THRU, PART_DUPLEX };
+// EA: one duplexer branch between PORT 1 and PORT 2: pass loss and a notch at dup_notch
+static double dup_notch = 145.0e6, dup_depth = 72, dup_loss = 0.9;
 // Cable on PORT 1: length, velocity factor, far end (+1 open, -1 short, 0.1 an antenna), loss k*sqrt(MHz) dB per 10 m
 static double cab_len = 10, cab_vf = 0.78, cab_end = 1, cab_k = 0.05, cab_z0 = 50; static int cab_disp;
 static int attached = PART_ANTENNA;
@@ -230,7 +234,8 @@ static double complex part_gamma(int part, double f) {
   switch (part) {
     case PART_OPEN: case PART_NOTHING: return 1;
     case PART_SHORT: return -1;
-    case PART_LOAD: return 0;
+    case PART_LOAD: case PART_THRU: return 0;
+    case PART_DUPLEX: return 0.07;
     case PART_CABLE: {
       double loss_db = cab_k * sqrt(f / 1e6) * cab_len / 10;          // one way
       // Real coax: skin-effect loss comes with an equal extra phase lag (alpha = beta_extra, in nepers)
@@ -284,6 +289,13 @@ static double complex raw_reading(int part, double f) {
   return gain * part_gamma(part, f) * cexp(-I * 2 * M_PI * f * 1.2e-9) + 0.02;
 }
 
+static double complex s21_true(int part, double f) {
+  if (part == PART_THRU) return 1;
+  if (part != PART_DUPLEX) return 1e-5;
+  double w2 = 150e3, w1 = w2 * pow(10, -dup_depth / 20), d = f - dup_notch;
+  return pow(10, -dup_loss / 20) * (d + I * w1) / (d + I * w2) * 1.03;
+}
+static double complex s21_raw(int part, double f) { return 0.55 * s21_true(part, f) * cexp(-I * 2 * M_PI * f * 2.0e-9); }
 static int glitch;
 static void sim_sweep(void) {
   for (int i = 0; i < sweep_points; i++) {
@@ -291,6 +303,8 @@ static void sim_sweep(void) {
     double complex g = (cal_status & CALSTAT_APPLY) ? part_gamma(attached, f) : raw_reading(attached, f);
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
+    double complex t = (cal_status & CALSTAT_APPLY) && (cal_status & CALSTAT_ET) ? s21_true(attached, f) : s21_raw(attached, f);
+    measured[1][i][0] = creal(t); measured[1][i][1] = cimag(t);
   }
 }
 static void cal_collect(int type) {
@@ -298,12 +312,13 @@ static void cal_collect(int type) {
     cal_status = 0; cal_frequency0 = frequency0; cal_frequency1 = frequency1; cal_sweep_points = sweep_points;
   }
   for (int i = 0; i < sweep_points; i++) {
-    double complex g = raw_reading(attached, getFrequency(i));
+    double complex g = type == CAL_THRU ? s21_raw(attached, getFrequency(i)) : raw_reading(attached, getFrequency(i));
     cal_data[type][i][0] = creal(g); cal_data[type][i][1] = cimag(g);
   }
+  if (type == CAL_THRU) cal_status |= CALSTAT_THRU;
   sim_now += 800;
 }
-static void cal_done(void) { cal_status |= CALSTAT_APPLY; }
+static void cal_done(void) { if (cal_status & CALSTAT_THRU) cal_status = (cal_status & ~CALSTAT_THRU) | CALSTAT_ET; cal_status |= CALSTAT_APPLY; }
 static void dt_sweep_now(freq_t lo, freq_t hi, uint16_t points) {
   set_sweep_points(points); set_sweep_frequency(ST_START, lo); set_sweep_frequency(ST_STOP, hi); sim_sweep();
 }
@@ -346,7 +361,7 @@ static void sim_flash_write(const void *buf) { memcpy(fake_flash, buf, DT_RESULT
 // Test driver
 //------------------------------------------------------------------------------
 static int fails, shot_n;
-static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV"};
+static const char *view_name[] = {"MENU", "CHECK", "MULTI", "GROUPS", "BANDS", "CAL_SETUP", "CAL_STEP", "CAL_DONE", "SETTINGS", "ABOUT", "SAVED", "TUNE", "KEYPAD", "CHART", "CABLE", "HELP", "CABLE_TBL", "COAXT", "ADV", "DUP"};
 
 // Every soft-key label must be drawable in the key font (dt_screens.c soft_keys: dt_font_bodyb).
 // The fonts are subsets (tools/dtfont.py), and a character outside the subset has an empty glyph,
@@ -413,7 +428,7 @@ static int list_row_h(void) {    // as build_list() lays a settings-style list o
 
 // Every help page: all of its text on the page, no paragraph cut for length
 static void help_pages(void) {
-  static const int hv[] = {V_MENU, V_CHECK, V_MULTI, V_COAXT, V_TUNE, V_CABLE, V_CHART, V_SAVED, V_SETTINGS, V_ADV};
+  static const int hv[] = {V_MENU, V_CHECK, V_MULTI, V_COAXT, V_TUNE, V_CABLE, V_CHART, V_SAVED, V_SETTINGS, V_ADV, V_DUP};
   for (unsigned i = 0; i < sizeof hv / sizeof hv[0]; i++) {
     U.help_from = hv[i]; U.view = V_HELP; dt_render();
     char n[48]; snprintf(n, sizeof n, "help_%d", hv[i]); shot(n);
@@ -1236,7 +1251,7 @@ int main(int argc, char **argv) {
   keyl("MENU"); expect("MENU from a chart opened on the main menu goes back there, even after CHART moved to R + jX", U.view == V_MENU && U.sel == M_SWR);
   push(); long_push(); expect_view(V_MENU, M_SWR);
   { int b = dt_band; dt_band = -1; dt_go(V_MENU, M_SWR); push(); expect_view(V_GROUPS, 0); dt_band = b; }
-  expect("no Classic Mode in the menu", M_COUNT == 9 && A_COUNT == 3 && S_COUNT == 12);
+  expect("no Classic Mode in the menu", M_COUNT == 9 && A_COUNT == 4 && S_COUNT == 12);
 
   printf("11a. Advanced: the Smith and R + jX charts and Coax Test, one level down\n");
   dt_go(V_MENU, M_ADV); dt_build_model();
@@ -1245,12 +1260,12 @@ int main(int argc, char **argv) {
   expect("...and no other chart, and no Coax Test", ({ int bad = 0; for (int i = 0; i < M.n_items; i++) if (i != M_SWR && (strstr(M.items[i].label, "Chart") || strstr(M.items[i].label, "Coax"))) bad = 1; !bad; }));
   dt_render(); expect("menu with Advanced fits its display list", !dt_gfx_overflow()); shot("menu_advanced_row");
   push(); expect_view(V_ADV, 0); dt_build_model();
-  expect("Advanced: titled, 3 entries in order", !strcmp(M.title, "ADVANCED") && M.n_items == 3 &&
+  expect("Advanced: titled, 4 entries in order (Duplexer)", !strcmp(M.title, "ADVANCED") && M.n_items == 4 && !strcmp(M.items[3].label, "Duplexer") &&
          !strcmp(M.items[A_SMITH].label, "Smith Chart") && !strcmp(M.items[A_RX].label, "R + jX Chart") && !strcmp(M.items[A_COAXT].label, "Coax Test"));
   expect("...charts show the band in use", M.items[A_SMITH].value && !strcmp(M.items[A_SMITH].value, dt_bands[dt_band].name));
   expect("...keys: MENU, UP, DOWN, OPEN", !strcmp(M.keys[0], "MENU") && !strcmp(M.keys[1], "UP") && !strcmp(M.keys[2], "DOWN") && !strcmp(M.keys[3], "OPEN"));
   dt_render(); expect("Advanced fits its display list", !dt_gfx_overflow()); shot("advanced");
-  keyl("UP"); expect("UP wraps to Coax Test", U.sel == A_COAXT); keyl("DOWN"); expect("DOWN wraps to Smith Chart", U.sel == A_SMITH);
+  keyl("UP"); expect("UP wraps to Duplexer", U.sel == A_DUP); keyl("DOWN"); expect("DOWN wraps to Smith Chart", U.sel == A_SMITH);
   jog(1); expect("jog moves down the list", U.sel == A_RX);
   push(); expect("push opens that chart", U.view == V_CHART && U.chart == DT_CHART_RX);
   long_push(); expect_view(V_ADV, A_RX);
@@ -1859,6 +1874,51 @@ int main(int argc, char **argv) {
     #undef FACTORY
     #undef BAND_ONLY
     #undef OWN_SLOTS
+    memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
+
+  // DipStick EA: duplexer mode
+  { printf("EA. Duplexer\n");
+    properties_t keep[SAVEAREA_MAX]; bool used[SAVEAREA_MAX];
+    memcpy(keep, slots, sizeof keep); memcpy(used, slot_used, sizeof used);
+    dt_go(V_ADV, A_DUP); dt_build_model(); expect("Advanced shows Duplexer", !strcmp(M.items[A_DUP].label, "Duplexer"));
+    push(); expect_view(V_DUP, -1);
+    expect("defaults: 145.600, -600 kHz", U.dup_f == 145600000 && U.dup_off == -600000);
+    printf("     sweep %u-%u %d\n", (unsigned)frequency0, (unsigned)frequency1, sweep_points);
+    expect("sweep 144.4-146.2 MHz, 193 points", frequency0 == 144400000 && frequency1 == 146200000 && sweep_points == 193);
+    expect("RX on point 64, TX on point 128", getFrequency(64) == 145000000 && getFrequency(128) == 145600000);
+    attached = PART_DUPLEX; dup_notch = 145.0e6; loop_once(); dt_build_model();
+    expect("no duplexer calibration yet: warned", U.dup_cal != 2 && M.dup_have);
+    dt_render(); expect("duplexer screen fits", !dt_gfx_overflow()); shot("dup_sin_cal");
+    keyl("CAL"); expect("CAL: 4-step calibration", U.view == V_CAL_STEP && U.cal_range == DT_CAL_DUP);
+    dt_build_model(); expect("...PASO 1 DE 4", M.cal_steps == 4); shot("dup_cal_paso1");
+    attached = PART_OPEN; push(); attached = PART_SHORT; push(); attached = PART_LOAD; push();
+    expect("4th step: THRU", U.view == V_CAL_STEP && U.cal_step == 3);
+    dt_render(); expect("THRU step fits", !dt_gfx_overflow()); shot("dup_cal_pasante");
+    attached = PART_OPEN; push(); expect("nothing at CH1 is caught", U.cal_warn == 6);
+    dt_render(); expect("warning fits", !dt_gfx_overflow()); shot("dup_cal_sin_senal");
+    attached = PART_THRU; keyl("MEASURE AGAIN"); expect("THRU measured and saved with ET", U.view == V_CAL_DONE && (cal_status & CALSTAT_ET));
+    dt_render(); expect("done screen fits", !dt_gfx_overflow()); shot("dup_cal_hecho");
+    keyl("DUPLEXER"); expect("back to the duplexer, calibrated", U.view == V_DUP && U.dup_cal == 2);
+    attached = PART_DUPLEX; loop_once(); loop_once(); dt_build_model();
+    { char b[96]; snprintf(b, sizeof b, "TX pass %.2f dB, RX reject %.1f dB", M.dup_pass, M.dup_rej);
+      expect(b, M.dup_pass > -1.3f && M.dup_pass < -0.6f && M.dup_rej < -60.0f); }
+    shot("dup_rama_tx");
+    keyl("BRANCH"); dup_notch = 145.6e6; dup_depth = 78; dup_loss = 1.1; loop_once(); loop_once(); dt_build_model();
+    expect("RX branch: pass at RX, reject at TX", U.dup_br == 1 && M.dup_pass > -1.5f && M.dup_rej < -60.0f);
+    shot("dup_rama_rx");
+    dup_notch = 145.0e6; dup_depth = 72; dup_loss = 0.9;
+    push(); expect("jog push: back to the TX branch", U.dup_br == 0);
+    tap(160, DT_STATUS_H + 100 + 10); expect("tap REPETIDOR TX: number pad", U.view == V_KEYPAD && U.kp_target == 2);
+    dt_build_model(); expect("...titled REPETIDOR TX", !strcmp(M.title, "REPEATER TX"));
+    strcpy(U.kp, "438.9"); shot("dup_keypad"); keyl("MHz");
+    expect("70 cm repeater, Region 2: +5 MHz", U.view == V_DUP && U.dup_f == 438900000 && U.dup_off == 5000000);
+    expect("no duplexer calibration there", U.dup_cal != 2);
+    dup_notch = 431.3e6; loop_once(); shot("dup_70cm_sin_cal");
+    keyl("OFFSET"); expect("OFFSET: next one, +7.6 MHz", U.dup_off == 7600000);
+    tap(160, DT_STATUS_H + 100 + DT_CHECK_ROW_H + 10); expect("tap INPUT RX: other side", U.dup_off == -7600000);
+    jog(1); expect("jog: 25 kHz steps in 70 cm", U.dup_f == 438925000 || U.dup_f == 438875000);
+    keyl("MENU"); expect("MENU: back to Advanced, full sweep again", U.view == V_ADV && U.sel == A_DUP && sweep_points == SWEEP_POINTS_MAX);
+    shot("advanced_ea");
     memcpy(slots, keep, sizeof keep); memcpy(slot_used, used, sizeof used); attached = PART_ANTENNA; }
   fails += golden_finish(argc, argv);
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);

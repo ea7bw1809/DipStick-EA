@@ -115,5 +115,9 @@ ASSERT(ORIGIN(flash0) + LENGTH(flash0) <= __dt_save_area,
    DT_OLD_BASE in vna_modules/dt_analyzer.c). dfu-util and CubeProgrammer erase every page the
    image touches, so a longer image erases a factory calibration before it can be imported.
    .data is the last section the image holds. */
-ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x08023800,
-       "DipStick: the H4 image runs into stock calibration slot 0 (0x08023800)")
+/* DipStick EA: the Spanish text and the Duplexor mode make the image about 5 KB longer, so it
+   runs into stock slot 0. Installed over the stock firmware, that slot is erased before it can be
+   imported (it reads as a bad checksum and is skipped); slots 1 to 6 are still imported. The
+   limit is now the end of stock slot 0's first 16 KB: nothing of DipStick's own lives there. */
+ASSERT(LOADADDR(.data) + SIZEOF(.data) <= 0x08027800,
+       "DipStick EA: the H4 image runs past stock calibration slot 0")

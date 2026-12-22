@@ -1,3 +1,6 @@
+> **DipStick EA (English) for the H4 with a Duplexer mode, test build, by EA7BW**: see **[README-EA-EN-H4.md](README-EA-EN-H4.md)**.
+> What follows is the original DipStick README.
+
 # Dude Tested and Friends firmware for the NanoVNA-H4
 
 Turn a NanoVNA-H4 into an easy, handheld antenna analyzer: hold it with the

@@ -28,6 +28,7 @@ enum {
   DT_SCR_CABLE,        // cable length, loss and far end
   DT_SCR_HELP,         // help text for a screen (note), paragraphs split by '\n'
   DT_SCR_COAXT,        // Coax Test: length, open, short, Z0 and VF
+  DT_SCR_DUP,          // EA: duplexer, S21 at the repeater output (TX) and input (RX)
 };
 
 enum { DT_CHART_SWR = 0, DT_CHART_SMITH, DT_CHART_RX, DT_CHART_COUNT };
@@ -132,7 +133,8 @@ typedef struct {
   const char *owner;           // main menu: call sign line above the keys, or NULL (not on the H4: its RAM is nearly full)
 #endif
   // calibration
-  uint8_t cal_step;            // 0 open, 1 short, 2 load
+  uint8_t cal_step;            // 0 open, 1 short, 2 load, 3 thru (duplexer)
+  uint8_t cal_steps;           // 3, or 4 for the duplexer calibration (adds THRU)
   uint8_t cal_done_mask;       // bit per finished step
   uint8_t cal_save_bad;        // the calibration did not read back from flash
   uint8_t cal_warn;            // 0 none, else what the part reads like: 1 open, 2 short, 3 load; 4 the OPEN step was a load
@@ -143,6 +145,11 @@ typedef struct {
   const char *cal_bands;       // e.g. "160m - 10m"
   const char *cal_band_list[12];
   uint8_t cal_band_n;
+  // duplexer (EA): uses chart_n and ca[] (S21 in dB), f0, f1, cal
+  uint32_t dup_f;              // repeater output (TX)
+  int32_t dup_off;             // input (RX) = dup_f + dup_off
+  uint8_t dup_br, dup_cal, dup_have, dup_ip, dup_ir;   // branch 0 TX / 1 RX; cal 0 none, 1 S11, 2 with THRU; chart points of pass and reject
+  float dup_pass, dup_rej, dup_swr;
   // about
   const char *version;
 } dt_model_t;

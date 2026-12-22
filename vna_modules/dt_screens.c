@@ -608,7 +608,7 @@ static void build_tune(const dt_model_t *m) {
     wrap(18, y, DT_W - 36, &dt_font_small, T->para, "FREQ or tap the frequency to type one. Jog or " MINUS " / + moves it, STEP sets the step. White line: best SWR seen.", 15);
 }
 
-static const char *const cal_part[3] = {"OPEN", "SHORT", "LOAD"};
+static const char *const cal_part[4] = {"OPEN", "SHORT", "LOAD", "THRU"};
 
 #if defined(DT_HOST_PORT_ARROW)
 #include "dt_port_arrow.h"   // the host's own picture of its ports: port_arrow() and DT_PORT1_HINT
@@ -647,19 +647,29 @@ static void cal_header(const dt_model_t *m, int y, const char *right) {
 static void build_cal_step(const dt_model_t *m) {
   char b[80], step[16];   // longest line: "Step 2 needs the SHORT. Check the part on PORT 1 and measure again." (68 with the NUL)
   port_arrow();
-  char *p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); cat(p, " OF 3");
+#if !defined(DT_HOST_PORT_ARROW) && !defined(DT_FV2)
+  if (m->cal_step == 3) {                          // the THRU uses PORT 2
+    dt_rect(28, 30, 66, 18, T->bg);
+    dt_text(61, 34, &dt_font_small, T->accent_text, DT_CENTER, "cable");
+  }
+#endif
+  int ns = m->cal_steps == 4 ? 4 : 3;
+  char *p = cat(step, "STEP "); p = dt_fmt_uint(p, m->cal_step + 1); p = cat(p, " OF "); dt_fmt_uint(p, ns);
   cal_header(m, 92, dt_strdup(step));
   p = cat(b, "Attach the "); cat(p, cal_part[m->cal_step]);
   dt_text(18, 126, &dt_font_title, T->strong, DT_LEFT, dt_strdup(b));
-  if (m->cal_step == 0)
+  if (m->cal_step == 3)                           // EA: THRU for the duplexer
+    wrap(18, 168, DT_W - 36, &dt_font_body, T->para,
+         "Join PORT 1 and PORT 2 with the cable you will use, then press MEASURE.", 18);
+  else if (m->cal_step == 0)
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para,
          DT_PORT1_HINT, 18);
   else {
     p = cat(b, "Swap in the "); p = cat(p, cal_part[m->cal_step]); cat(p, " on PORT 1, then press MEASURE.");
     wrap(18, 168, DT_W - 36, &dt_font_body, T->para, dt_strdup(b), 18);
   }
-  int y = 224, rh = 38;
-  for (int i = 0; i < 3; i++, y += rh) {
+  int y = ns == 4 ? 214 : 224, rh = ns == 4 ? 30 : 38;
+  for (int i = 0; i < ns; i++, y += rh) {
     char n[2] = {(char)('1' + i), 0};
     bool cur = (i == m->cal_step), done = (m->cal_done_mask >> i) & 1;
     if (cur) highlight(y, rh, m->cal_warn ? T->warn : T->accent);
@@ -689,7 +699,10 @@ static void build_cal_step(const dt_model_t *m) {
     dt_rect(35, y + 31, 2, 2, T->bg);
     const char *msg = NULL;
     int warn = m->cal_warn;
-    if (warn == 4) {
+    if (warn == 6) {                                 // EA: nothing reached CH1 at the THRU step
+      dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, "Nothing reaches CH1");
+      msg = "Check the cable between PORT 1 and PORT 2 and press MEASURE AGAIN.";
+    } else if (warn == 4) {
       bool alike = m->cal_step == 2;                 // found at the LOAD step: which of the two was wrong is not known
       dt_text(60, y + 12, &dt_font_big, T->warn, DT_LEFT, alike ? "OPEN and LOAD match" : "OPEN read like a LOAD");
       msg = alike ? "One of them was the wrong part. Put the OPEN on PORT 1 and press REDO OPEN."
@@ -733,7 +746,7 @@ static void build_cal_done(const dt_model_t *m) {
   dt_frame(18, 40, 48, 48, 3, T->good);
   check_mark(28, 52, 28, 5, T->good);
   dt_text(80, 40, &dt_font_title, T->strong, DT_LEFT, "Calibrated");
-  dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, "PORT 1 " MDOT " open, short, load");
+  dt_text(80, 76, &dt_font_small, T->muted, DT_LEFT, m->cal_steps == 4 ? "open, short, load and thru" : "PORT 1 " MDOT " open, short, load");
   int y = 112, rh = 32;
   dt_hline(0, y - 1, DT_W, 1, T->border);
   p = dt_fmt_freq(b, m->cal_lo); p = cat(p, " " NDASH " "); dt_fmt_freq(p, m->cal_hi);
@@ -757,7 +770,8 @@ static void build_cal_done(const dt_model_t *m) {
     cx += w + gap;
   }
   y = cy + (m->cal_band_n ? ch + gap : 0) + 12;
-  wrap(18, y, DT_W - 36, &dt_font_body, T->para,
+  wrap(18, y, DT_W - 36, &dt_font_body, T->para, m->cal_steps == 4 ?
+       "The Duplexer mode uses this calibration for this repeater and offset. Redo it if you change cables or repeater." :
        "Every band preset in this range now uses this calibration. Redo it only if you change cables or adapters.", 18);
   soft_keys(m);
 }
@@ -792,7 +806,7 @@ static void build_about(const dt_model_t *m) {
 #elif defined(DT_V2)
             "Free and open source (GPL). This port runs on the NanoVNA V2 firmware (nanovna-v2); DipStick was built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
 #else
-            "Free and open source (GPL). Built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555.", 18) + 8;
+            "Free and open source (GPL). Built on NanoVNA-D by DiSlord, from the original NanoVNA by edy555. Duplexer mode: EA7BW.", 18) + 8;
 #endif
   y += wrap(18, y, DT_W - 36, &dt_font_small, T->muted,
             "Text: Atkinson Hyperlegible, Braille Institute (SIL OFL). Presets: ideas from NanoAnalyzer by pcpackrat.", 15) + 10;
@@ -1322,6 +1336,85 @@ static void build_coaxt(const dt_model_t *m) {
 }
 
 //------------------------------------------------------------------------------
+//------------------------------------------------------------------------------
+// Duplexer (DipStick EA)
+//------------------------------------------------------------------------------
+static char *fmt_mhz4(char *p, uint32_t f) {             // 145.6000 MHz
+  p = dt_fmt_uint(p, f / 1000000); *p++ = '.';
+  uint32_t r = f % 1000000 / 100;
+  for (uint32_t d = 1000; d; d /= 10) *p++ = (char)('0' + r / d % 10);
+  return cat(p, " MHz");
+}
+static char *fmt_db(char *p, float v, int dec) {        // ASCII '-': the title font has no MINUS glyph
+  if (v < 0) { p = cat(p, "-"); v = -v; }
+  p = dt_fmt_fixed(p, v, dec);
+  return cat(p, " dB");
+}
+static int dup_y(float db, int y0, int h) {               // 0 dB at the top, -100 dB at the bottom
+  if (!(db < 0)) db = 0;
+  if (db < -100) db = -100;
+  return y0 + (int)(-db * (h - 1) / 100);
+}
+static void build_dup(const dt_model_t *m) {
+  char b[32], *p;
+  int y = DT_STATUS_H, h = 100;
+  // Hero: pass loss and rejection
+  highlight(y, h, T->accent);
+  dt_text(18, y + 8, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "PASS AT RX" : "PASS AT TX");
+  dt_text(DT_W / 2 + 8, y + 8, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "REJECT AT TX" : "REJECT AT RX");
+  if (!m->dup_have) dt_text(18, y + 40, &dt_font_big, T->muted, DT_LEFT, "Measuring...");
+  else {
+    fmt_db(b, m->dup_pass, 1);
+    dt_text(18, y + 30, &dt_font_title, m->dup_pass >= -1.5f ? T->good : m->dup_pass >= -3.0f ? T->text : T->warn, DT_LEFT, dt_strdup(b));
+    if (m->dup_rej > -99.0f) fmt_db(b, m->dup_rej, 0); else { p = cat(b, "< "); fmt_db(p, -99, 0); }
+    dt_text(DT_W / 2 + 8, y + 30, &dt_font_title, m->dup_rej <= -60.0f ? T->good : m->dup_rej <= -40.0f ? T->text : T->warn, DT_LEFT, dt_strdup(b));
+    dt_text(18, y + 74, &dt_font_small, T->muted, DT_LEFT, m->dup_pass >= -1.5f ? "good: better than -1.5 dB" : "aim: better than -1.5 dB");
+    dt_text(DT_W / 2 + 8, y + 74, &dt_font_small, T->muted, DT_LEFT, "aim: -60 dB or deeper");
+  }
+  y += h;
+  // Rows
+  int rh = DT_CHECK_ROW_H;
+  fmt_mhz4(b, m->dup_f);
+  row(y, rh, "REPEATER TX (TAP)", dt_strdup(b), m->dup_br ? T->text : T->accent_text); y += rh;
+  fmt_mhz4(b, (uint32_t)((int32_t)m->dup_f + m->dup_off));
+  row(y, rh, "INPUT RX", dt_strdup(b), m->dup_br ? T->accent_text : T->text); y += rh;
+  int32_t o = m->dup_off < 0 ? -m->dup_off : m->dup_off;
+  p = cat(b, m->dup_off < 0 ? MINUS : "+");
+  if (o < 1000000) { p = dt_fmt_uint(p, o / 1000); cat(p, " kHz"); }
+  else { p = dt_fmt_fixed(p, o / 1e6f, 1); cat(p, " MHz"); }
+  row(y, rh, "OFFSET (TAP: SIGN)", dt_strdup(b), T->text); y += rh;
+  if (m->dup_have && m->dup_swr < 9.995f) dt_fmt_fixed(b, m->dup_swr, 2); else strcpy(b, m->dup_have ? "HI" : "-");
+  row(y, rh, "SWR AT PASS", dt_strdup(b), !m->dup_have ? T->text : m->dup_swr <= 1.5f ? T->good : m->dup_swr <= 2.0f ? T->text : T->warn); y += rh;
+  y += 6;
+  dt_text(18, y, &dt_font_small, T->muted, DT_LEFT, m->dup_br ? "RX BRANCH: CH0 to RX, CH1 to ANT, load on TX" : "TX BRANCH: CH0 to TX, CH1 to ANT, load on RX");
+  y += 17;
+  dt_text(18, y, &dt_font_small, m->dup_cal == 2 ? T->muted : T->warn, DT_LEFT,
+          m->dup_cal == 2 ? "Duplexer calibration: S21 corrected" : "S21 not calibrated: press CAL");
+  y += 22;
+  // Chart: S21 from 0 to -100 dB, pass (white) and reject (warn) lines
+  int x0 = DT_CHART_PX, w = DT_CHART_PW, gh = DT_KEYS_Y - 20 - y;
+  dt_frame(x0, y, w, gh, 1, T->border);
+  for (int g = 20; g < 100; g += 20) {
+    int gy = dup_y((float)-g, y, gh);
+    dt_hline(x0, gy, w, 1, T->rule);
+    p = cat(b, MINUS); dt_fmt_uint(p, g);
+    dt_text(x0 + 4, gy - 13, &dt_font_small, T->muted, DT_LEFT, dt_strdup(b));
+  }
+  dt_text(x0 + 4, y + 3, &dt_font_small, T->muted, DT_LEFT, "0 dB");
+  if (m->chart_n >= 2) {
+    int xp = x0 + m->dup_ip * (w - 1) / (m->chart_n - 1), xr = x0 + m->dup_ir * (w - 1) / (m->chart_n - 1);
+    dt_vline(xp, y, gh, 1, T->strong);
+    dt_vline(xr, y, gh, 1, T->warn);
+    for (int i = 0; i < m->chart_n; i++) { dt_pts[2 * i] = x0 + i * (w - 1) / (m->chart_n - 1); dt_pts[2 * i + 1] = dup_y(m->ca[i], y, gh); }
+    dt_polyline(dt_pts, m->chart_n, 2, T->trace_color);
+    bool tx_left = m->dup_off > 0;
+    int xtx = tx_left ? x0 + (w - 1) / 3 : x0 + 2 * (w - 1) / 3, xrx = tx_left ? x0 + 2 * (w - 1) / 3 : x0 + (w - 1) / 3;
+    dt_text(xtx, y + gh + 3, &dt_font_small, T->muted, DT_CENTER, "TX");
+    dt_text(xrx, y + gh + 3, &dt_font_small, T->muted, DT_CENTER, "RX");
+  }
+  soft_keys(m);
+}
+
 void dt_screen_build(const dt_model_t *m) {
   T = &dt_themes[m->theme < DT_THEME_COUNT ? m->theme : 0];
   dt_gfx_begin(T->bg);
@@ -1338,5 +1431,6 @@ void dt_screen_build(const dt_model_t *m) {
     case DT_SCR_CABLE:    status_bar(m); build_cable(m); break;
     case DT_SCR_HELP:     status_bar(m); build_help(m); break;
     case DT_SCR_COAXT:    status_bar(m); build_coaxt(m); break;
+    case DT_SCR_DUP:      status_bar(m); build_dup(m); break;
   }
 }
